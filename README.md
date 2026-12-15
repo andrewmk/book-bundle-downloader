@@ -12,10 +12,10 @@ apart while doing nearly the same job.
 ## Install
 
 1. `chrome://extensions` → turn on **Developer mode**.
-2. **Load unpacked** → this folder.
-3. Chrome 114 or newer (the side panel API).
-
-No build step — the files in this directory are what Chrome runs.
+2. Download the latest release from here.
+3. Unzip it somewhere convenient.
+4. **Load unpacked** → the extracted folder.
+5. Needs Chrome 114 or newer (the side panel API).
 
 ## Use
 
