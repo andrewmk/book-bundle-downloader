@@ -95,7 +95,9 @@ Two things worth knowing before changing the download path:
 
 `npm run pack` writes `dist/book-bundle-downloader-<version>.zip` — the fourteen
 files the extension actually loads, and nothing else (no tests, no icon source
-SVGs, no `node_modules`). `dist/` is gitignored.
+SVGs, no `node_modules`). That list is `packaged-files.json`, and it is the same
+list the browser suite builds its test copy from, so the suite can only ever test
+what actually ships. `dist/` is gitignored.
 
 It packages the **committed** tree, via `git archive HEAD`, so a build always
 corresponds to a commit: uncommitted edits are not in the zip. Chrome loads an

@@ -223,6 +223,10 @@ function buildProgressMessage() {
   const active = [];
   for (const item of inFlight.values()) {
     active.push({
+      // `uid` is the item's own identity, present for every store. A URL cannot
+      // serve: a store that downloads the file itself hands the engine no URL, and
+      // the panel needs one row per in-flight file, not one per URL.
+      uid: item.uid,
       title: BBD.displayTitle(item),
       url: item.url,
       bytesReceived: item.bytesReceived || 0,

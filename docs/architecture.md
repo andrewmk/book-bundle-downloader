@@ -63,10 +63,15 @@ the page's own world can see what it hands to `window.open`.
    disk name and the panel label, and is loaded by every context, so the list, the
    progress rows and the file cannot disagree. The label carries the format because
    formats of one title share a title and finish out of order.
-4. **The source tab must still be the same store.** Each click re-checks the tab's
+4. **`uid` is the identity a file has across contexts.** The engine's in-flight list
+   reaches the panel carrying each file's `uid`, and the panel keys its "Downloading"
+   rows on it. Not on a URL: a store that starts the download itself hands the engine
+   no URL at all, and keying on that silently merged four in-flight files into one row
+   while the header counted them correctly.
+5. **The source tab must still be the same store.** Each click re-checks the tab's
    URL against the store the run started on; if the user navigated it, the item fails
    rather than clicking somewhere else.
-5. **Run state is rebuilt after the worker dies.** Queue, in-flight and progress live
+6. **Run state is rebuilt after the worker dies.** Queue, in-flight and progress live
    in session storage and are restored on startup; a browser-started file whose
    download was never seen is re-queued rather than silently lost.
 
@@ -92,11 +97,12 @@ asserted on Chrome's download records (each file being written under the name th
 extension chose) rather than on finished files. Only the URL mode is asserted end to
 end on disk.
 
-The suite loads the extension from a copy of the tree, and which tree it copies is
-settable (`BBD_EXT_SRC`), so the whole browser tier can be run against an unpacked
-`npm run pack` artifact. That is what proves a package is complete: a file missing
-from the package is a broken content-script or panel load, and it fails there rather
-than on someone's machine.
+The suite loads the extension from a copy of `packaged-files.json` — the same list
+`npm run pack` archives — and which tree it copies from is settable
+(`BBD_EXT_SRC`), so the whole browser tier can be run against an unpacked package.
+That is what proves a package is complete: a file missing from the package is a
+broken content-script or panel load, and it fails there rather than on someone's
+machine.
 
 Both tiers use imitations of the store pages: they prove the plumbing and the shape
 of the selectors, not that a logged-in store page still matches them. Checking

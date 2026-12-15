@@ -27,6 +27,10 @@ const ROOT = path.join(__dirname, '..');
 const EXTENSION_SRC = process.env.BBD_EXT_SRC || ROOT;
 const BUILD = path.join(__dirname, '.build');
 const EXTENSION_BUILD = path.join(BUILD, 'extension');
+// The files the extension ships with, read from the same list `npm run pack`
+// archives. One list for both, so the suite can never test a build carrying more
+// than what gets shipped.
+const PACKAGED_FILES = require(path.join(ROOT, 'packaged-files.json'));
 const FIXTURES = path.join(__dirname, 'fixtures');
 const HOSTS = ['www.humblebundle.com', 'www.fanatical.com'];
 
@@ -112,9 +116,8 @@ function buildTestExtension() {
   fs.rmSync(BUILD, { recursive: true, force: true });
   fs.mkdirSync(EXTENSION_BUILD, { recursive: true });
 
-  for (const entry of fs.readdirSync(EXTENSION_SRC)) {
-    if (['.git', '.thinkrail', '.pi', 'node_modules', 'test', 'screenshots', 'package.json', 'package-lock.json', 'README.md'].includes(entry)) continue;
-    fs.cpSync(path.join(EXTENSION_SRC, entry), path.join(EXTENSION_BUILD, entry), { recursive: true });
+  for (const file of PACKAGED_FILES) {
+    fs.cpSync(path.join(EXTENSION_SRC, file), path.join(EXTENSION_BUILD, file), { recursive: true });
   }
 
   const manifest = JSON.parse(fs.readFileSync(path.join(EXTENSION_BUILD, 'manifest.json'), 'utf8'));
@@ -458,6 +461,17 @@ test('a Fanatical order page opens its dropdowns and renames what they download'
     // named from the item rather than from the file Fanatical chose.
     assert.ok(records.length >= 2, `only ${records.length} download(s) started`);
     assert.notStrictEqual(new Set(records.map((record) => record.name.split('.').pop())).size, 1, 'one format only');
+
+    // The "Downloading" list must show every file in flight. A Fanatical file has
+    // no URL the engine knows, so a list keyed on the URL showed one row while the
+    // header counted them all.
+    const shown = await inPanel(panel, () => ({
+      header: document.getElementById('active-files-title').textContent.trim(),
+      rows: [...document.querySelectorAll('#active-files .active-file-name')].map((el) => el.textContent),
+    }));
+    assert.ok(shown.rows.length >= 2, `only ${shown.rows.length} of ${records.length} in-flight files is listed`);
+    assert.strictEqual(new Set(shown.rows).size, shown.rows.length, 'each row names a different file');
+    assert.strictEqual(shown.header, `Downloading ${shown.rows.length} files`, `header said "${shown.header}"`);
 
     // Nothing in this environment reaches the done screen, so stop the run as a user
     // would rather than leave four downloads hanging.

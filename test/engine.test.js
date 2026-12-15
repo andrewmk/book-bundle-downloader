@@ -426,7 +426,7 @@ test('a url store downloads in parallel, named Title (FORMAT).ext', async () => 
   assert.strictEqual(message.status, 'downloading');
   assert.strictEqual(message.total, 6);
   assert.strictEqual(message.active.length, 4);
-  assert.ok(message.active.every((file) => file.url && file.title && 'bytesReceived' in file));
+  assert.ok(message.active.every((file) => file.uid && file.url && file.title && 'bytesReceived' in file));
   assert.deepStrictEqual(filenames(), [fileName(0), fileName(1), fileName(2), fileName(3)]);
 
   settleByName(fileName(0));
@@ -473,6 +473,14 @@ test('a store that downloads itself has its files adopted and renamed', async ()
   assert.strictEqual(page.maxConcurrentBegins, 1, 'clicks stay one at a time');
   assert.deepStrictEqual(filenames(), [fileName(0), fileName(1), fileName(2), fileName(3)]);
   assert.ok(!filenames().includes('fanatical-invented-this-name.epub'), 'the store name was replaced');
+
+  // The panel renders one row per in-flight file, so each has to be told apart
+  // from the others. A store that downloads itself hands the engine no URL, so
+  // whatever the panel is given to distinguish files with cannot be the URL.
+  const active = lastMessage(port).active;
+  assert.strictEqual(active.length, 4);
+  assert.strictEqual(new Set(active.map((file) => file.uid)).size, 4, 'one identity per in-flight file');
+  assert.ok(active.every((file) => file.uid && file.title), 'and both identities are present');
 
   for (let round = 0; round < 2; round++) {
     completeAllInFlight();

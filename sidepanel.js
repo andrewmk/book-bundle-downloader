@@ -130,28 +130,30 @@ function handleProgress(msg) {
 
 // One row per running download, kept in step with the `active` array of each
 // progress message (rows appear and disappear as downloads start and finish).
-// Keyed by url, which is unique per run.
+// Keyed by the item's uid: that is unique per file in a run, whereas the URL is
+// not even present for a store that starts the download itself — keying by URL
+// showed one row for four in-flight files.
 const activeFileRows = new Map();
 
 function renderActiveFiles(active) {
   activeFilesTitle.textContent =
     active.length === 1 ? 'Downloading' : `Downloading ${active.length} files`;
 
-  const activeUrls = new Set();
+  const activeIds = new Set();
   for (const file of active) {
-    activeUrls.add(file.url);
-    let row = activeFileRows.get(file.url);
+    activeIds.add(file.uid);
+    let row = activeFileRows.get(file.uid);
     if (!row) {
       row = buildActiveFileRow(file.title);
       activeFiles.appendChild(row);
-      activeFileRows.set(file.url, row);
+      activeFileRows.set(file.uid, row);
     }
     updateActiveFileRow(row, file);
   }
-  for (const [url, row] of [...activeFileRows]) {
-    if (!activeUrls.has(url)) {
+  for (const [uid, row] of [...activeFileRows]) {
+    if (!activeIds.has(uid)) {
       row.remove();
-      activeFileRows.delete(url);
+      activeFileRows.delete(uid);
     }
   }
 }
