@@ -304,8 +304,7 @@ async function withStorePanel(fn) {
   }
 }
 
-async function scan(panel) {
-  await inPanel(panel, () => document.getElementById('scan-btn').click());
+async function waitList(panel) {
   for (let attempt = 0; attempt < 60; attempt++) {
     const state = await inPanel(panel, () => ({
       list: document.getElementById('link-list').style.display !== 'none',
@@ -317,6 +316,27 @@ async function scan(panel) {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   throw new Error('the scan never finished');
+}
+
+async function scan(panel) {
+  await inPanel(panel, () => document.getElementById('scan-btn').click());
+  return waitList(panel);
+}
+
+// What the selection checklist looks like from the user's side.
+async function selectionState(panel) {
+  return inPanel(panel, () => ({
+    total: document.querySelectorAll('.link-check').length,
+    checked: document.querySelectorAll('.link-check:checked').length,
+    label: document.getElementById('start-btn').textContent.trim(),
+  }));
+}
+
+async function uncheck(panel, indexes) {
+  await inPanel(panel, (which) => {
+    const boxes = [...document.querySelectorAll('.link-check')];
+    which.forEach((index) => boxes[index].click());
+  }, indexes);
 }
 
 // Waits for the panel's completion screen *for this run*: the fraction has to
@@ -476,6 +496,47 @@ test('a Fanatical order page opens its dropdowns and renames what they download'
     // Nothing in this environment reaches the done screen, so stop the run as a user
     // would rather than leave four downloads hanging.
     await inPanel(panel, () => document.getElementById('cancel-btn').click());
+  });
+});
+
+test('a rescan or a start over brings back a list with everything selected', async () => {
+  resetDownloads();
+
+  await withStorePanel(async ({ store, panel }) => {
+    await store.goto(storeUrl('www.humblebundle.com'));
+    await store.bringToFront();
+
+    await scan(panel);
+    assert.deepStrictEqual(await selectionState(panel), {
+      total: 6, checked: 6, label: '⬇ Download All',
+    }, 'a first scan selects everything');
+
+    // A user trimming a shelf down to the few files they want…
+    await uncheck(panel, [0, 1]);
+    assert.strictEqual((await selectionState(panel)).label, '⬇ Download Selected (4)');
+
+    // …and then scanning again: the deselection was about the previous scan, not
+    // a standing preference, and the new scan may list the files in another order.
+    await inPanel(panel, () => document.getElementById('rescan-btn').click());
+    await waitList(panel);
+    assert.deepStrictEqual(await selectionState(panel), {
+      total: 6, checked: 6, label: '⬇ Download All',
+    }, 'a rescan starts from everything selected again');
+
+    // The same after a run ends: "Start over" means the next scan is a fresh list,
+    // not one still carrying the last run's tick marks.
+    await uncheck(panel, [2]);
+    assert.strictEqual((await selectionState(panel)).label, '⬇ Download Selected (5)');
+    await inPanel(panel, () => document.getElementById('start-btn').click());
+    await waitUntilDone(panel, 5);
+
+    await inPanel(panel, () => document.getElementById('restart-btn').click());
+    await scan(panel);
+    assert.deepStrictEqual(await selectionState(panel), {
+      total: 6, checked: 6, label: '⬇ Download All',
+    }, 'after Start over the next scan starts from everything selected');
+
+    assert.strictEqual(readDir(downloadDir).length, 5, 'only the five selected files downloaded');
   });
 });
 

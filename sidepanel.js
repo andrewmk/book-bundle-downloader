@@ -264,17 +264,19 @@ function getOrderedItems() {
   );
 }
 
-function renderItems() {
+// Re-render the checklist. `keepSelection` is for a re-render of the same scan —
+// sorting — where disturbing what the user ticked would be rude. A new scan never
+// keeps it: a deselection was a decision about that scan's files, and the ticks are
+// keyed by position in the scan, which the next scan need not agree with.
+function renderItems({ keepSelection = false } = {}) {
   const items = getOrderedItems();
 
-  // Keep whatever is checked (keyed by index into foundItems) so re-sorting
-  // doesn't reset selections. On the first render nothing is on screen yet, so
-  // everything defaults to on.
-  const hasExistingList = linksScroll.querySelectorAll('.link-check').length > 0;
   const checkedIndexes = new Set();
-  linksScroll.querySelectorAll('.link-check').forEach((cb) => {
-    if (cb.checked) checkedIndexes.add(Number(cb.dataset.index));
-  });
+  if (keepSelection) {
+    linksScroll.querySelectorAll('.link-check').forEach((cb) => {
+      if (cb.checked) checkedIndexes.add(Number(cb.dataset.index));
+    });
+  }
 
   // data-index is the position in foundItems — the original scan order, not the
   // possibly re-sorted display order — so a selection stays tied to its file.
@@ -282,7 +284,7 @@ function renderItems() {
     .map((item) => {
       const index = foundItems.indexOf(item);
       const label = escHtml(BBD.displayTitle(item));
-      const checked = hasExistingList ? checkedIndexes.has(index) : true;
+      const checked = keepSelection ? checkedIndexes.has(index) : true;
       return `<label class="link-item" data-name="${label}">
         <input type="checkbox" class="link-check" data-index="${index}" ${checked ? 'checked' : ''}>
         <div class="link-name" title="${label}">${label}</div>
@@ -439,7 +441,7 @@ sortToggleBtn.addEventListener('click', () => {
   sortMode = sortMode === 'alphabetical' ? 'page' : 'alphabetical';
   updateSortToggleLabel();
   chrome.storage.local.set({ sortMode });
-  if (foundItems.length) renderItems();
+  if (foundItems.length) renderItems({ keepSelection: true });
 });
 
 // Restore the user's preferred sort order before the first scan.
@@ -477,6 +479,7 @@ cancelBtn.addEventListener('click', () => {
 restartBtn.addEventListener('click', () => {
   hide(doneArea); hide(progressArea);
   foundItems = [];
+  linksScroll.innerHTML = ''; // no checklist to carry into the next scan
   show(scanArea);
   scanBtn.textContent = '🔍 Scan for Files';
   if (port) port.postMessage({ action: 'acknowledgeDone' });

@@ -26,7 +26,9 @@ No build step — the files in this directory are what Chrome runs.
 2. Open the extension's side panel (click the toolbar icon) and press
    **Scan for Files**.
 3. Tick the files you want — the format chips select by format — then press
-   **Download All**.
+   **Download All**. Every scan starts with everything selected, so scanning again
+   (or **Start over** after a run) hands you a clean slate; re-sorting keeps what you
+   had ticked.
 
 Files land in Chrome's download folder. Leave Chrome's *Ask where to save each
 file before downloading* off, or every file will stop and ask. If Chrome asks

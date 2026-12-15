@@ -53,6 +53,10 @@ manager can sort by.
   every fix had to be made twice.
 - **The page is the authority on what may be downloaded.** The extension only ever
   triggers downloads the logged-in page itself offers.
+- **A deselection is about the files that scan found.** Every scan — a first scan, a
+  rescan, and the scan after "Start over" — comes back with everything selected, so an
+  old choice is never quietly applied to a list that may hold different files in a
+  different order. Re-sorting is the same list, so it keeps what was ticked.
 - **Supported page shapes are current page shapes.** Humble's old link-listing
   library pages are not scraped any more; such a page scans as empty. Decided with
   the user, not an accident of the rewrite.
