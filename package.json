@@ -1,0 +1,14 @@
+{
+  "name": "book-bundle-downloader",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Chrome extension that downloads comics and books from Humble Bundle and Fanatical",
+  "scripts": {
+    "test": "node test/run.js",
+    "test:engine": "node test/engine.test.js",
+    "test:browser": "node test/browser.test.js"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.61.0"
+  }
+}

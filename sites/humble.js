@@ -97,7 +97,8 @@
           // Let the page re-enable the card's buttons (its handler does that
           // just after window.open returns) before the next click in the queue.
           await sleep(100);
-          return { ok: true, url: root.dataset.bbdCapturedUrl };
+          const url = absoluteUrl(root.dataset.bbdCapturedUrl);
+          return url ? { ok: true, url } : { ok: false, error: 'unusable-url' };
         }
         await sleep(25);
       }
@@ -107,6 +108,17 @@
       if (root.dataset.bbdCapture === token) delete root.dataset.bbdCapture;
       delete root.dataset.bbdCapturedUrl;
       delete root.dataset.bbdCapturedToken;
+    }
+  }
+
+  // The engine and chrome.downloads both need an absolute URL; a page that ever
+  // hands window.open a relative one is resolved against the page here rather
+  // than deep in the queue.
+  function absoluteUrl(captured) {
+    try {
+      return new URL(captured, document.baseURI).href;
+    } catch {
+      return null;
     }
   }
 

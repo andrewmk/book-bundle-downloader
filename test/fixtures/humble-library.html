@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Humble library page — test fixture</title>
+</head>
+<body>
+  <!-- Imitates the shape sites/humble.js reads from a Humble library page: one
+       .bg-card per title, a .text-base.truncate title, then one button per
+       format labelled with a .truncate span and a "(size)" span. The real page
+       fetches a short-lived signed URL when a button is clicked and then calls
+       window.open(url); the handler below does the same, including disabling the
+       card's buttons while it is "preparing". -->
+
+  <div class="bg-card" data-slug="neon-videos">
+    <div class="text-base truncate">Neon Videos</div>
+    <button><span class="truncate">epub</span><span>(3.1 MB)</span></button>
+    <button><span class="truncate">pdf</span><span>(12.6 MB)</span></button>
+  </div>
+
+  <div class="bg-card" data-slug="the-silent-kingdom">
+    <div class="text-base truncate">The Silent Kingdom</div>
+    <button><span class="truncate">cbz</span><span>(42.2 MB)</span></button>
+    <button><span class="truncate">mobi</span><span>(2.4 MB)</span></button>
+  </div>
+
+  <div class="bg-card" data-slug="deep-space">
+    <div class="text-base truncate">Deep Space Almanac</div>
+    <button><span class="truncate">cbr</span><span>(55.0 MB)</span></button>
+    <button><span class="truncate">pdf</span><span>(9.8 MB)</span></button>
+  </div>
+
+  <!-- The combined-download card a real library page shows alongside the
+       titles; the extension must skip it and take the files above instead. -->
+  <div class="bg-card">
+    <div class="text-base truncate">All 6 Items</div>
+    <button><span class="truncate">Bulk download</span></button>
+  </div>
+
+  <script>
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    document.querySelectorAll('.bg-card').forEach((card) => {
+      const slug = card.dataset.slug;
+      if (!slug) return;
+
+      card.querySelectorAll('button').forEach((button) => {
+        const format = button.querySelector('span.truncate').textContent.trim();
+
+        button.addEventListener('click', async () => {
+          const buttons = [...card.querySelectorAll('button')];
+          buttons.forEach((b) => (b.disabled = true)); // the page is "preparing"
+          await sleep(120); // ...by fetching a signed URL
+
+          // A signed URL, absolute, as the real page hands one over — except for
+          // one title, which is handed over relative: whatever the page hands the
+          // extension has to end up as a real address, so this proves the adapter
+          // resolves it rather than passing a broken URL to Chrome.
+          const signed = `/files/${slug}.${format}?sig=deadbeef&expires=4000000000`;
+          window.open(slug === 'deep-space' ? signed : new URL(signed, location.href).href, '_blank', 'noopener,noreferrer');
+          buttons.forEach((b) => (b.disabled = false));
+        });
+      });
+    });
+  </script>
+</body>
+</html>

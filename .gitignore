@@ -1,0 +1,9 @@
+node_modules/
+
+# The browser suite's scratch: the extension copy it patches, the Chrome profile,
+# and the directory Chrome downloads into.
+test/.build/
+
+# Working notes: task specs and mockups, not part of the extension.
+.thinkrail/
+.pi/

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Fanatical order page — test fixture</title>
+  <style>
+    /* A Bootstrap-like dropdown: the menu is only shown once its toggle has
+       been opened, which is why the extension opens it before clicking. */
+    .dropdown-menu { display: none; }
+    .dropdown-menu.show { display: block; }
+  </style>
+</head>
+<body>
+  <!-- Imitates the shape sites/fanatical.js reads from a Fanatical order page:
+       one article per title, each format in a dropdown whose items carry an
+       issue name, format and size, and whose title attribute holds the file's
+       MD5. There is no link to read — clicking an item makes Fanatical's own JS
+       start the browser download, which is exactly the case the extension has to
+       adopt and rename. -->
+
+  <article class="comic-order-item" id="order-item-cimmerian">
+    <div class="game-name">The Cimmerian</div>
+    <div class="download-buttons-container">
+      <div class="btn-group">
+        <button class="dropdown-toggle" aria-expanded="false">Download</button>
+        <ul class="dropdown-menu">
+          <li>
+            <button class="dropdown-item" title="MD5 Hash - 5f4dcc3b5aa765d61d8327deb882cf99">
+              <span class="issue-name">The Cimmerian Vol 1.epub</span>
+              <span class="issue-format">epub</span>
+              <span class="issue-file-size">10.1 MB</span>
+            </button>
+          </li>
+          <li>
+            <button class="dropdown-item" title="MD5 Hash - 098f6bcd4621d373cade4e832627b4f6">
+              <span class="issue-name">The Cimmerian Vol 1.pdf</span>
+              <span class="issue-format">pdf</span>
+              <span class="issue-file-size">14.3 MB</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </article>
+
+  <article class="comic-order-item" id="order-item-witch">
+    <div class="game-name">Witch of the Isles</div>
+    <div class="download-buttons-container">
+      <div class="btn-group">
+        <button class="dropdown-toggle" aria-expanded="false">Download</button>
+        <ul class="dropdown-menu">
+          <li>
+            <button class="dropdown-item" title="MD5 Hash - 5d41402abc4b2a76b9719d911017c592">
+              <span class="issue-name">Witch of the Isles.cbz</span>
+              <span class="issue-format">cbz</span>
+              <span class="issue-file-size">38.7 MB</span>
+            </button>
+          </li>
+          <li>
+            <button class="dropdown-item" title="MD5 Hash - 7d793037a0760186574b0282f2f435e7">
+              <span class="issue-name">Witch of the Isles.mobi</span>
+              <span class="issue-format">mobi</span>
+              <span class="issue-file-size">2.2 MB</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </article>
+
+  <article class="bundle-order-item" id="order-item-bundle">
+    <div class="game-name">Island Tales Bundle</div>
+    <div class="download-buttons-container">
+      <div class="btn-group">
+        <button class="dropdown-toggle" aria-expanded="false">Download</button>
+        <ul class="dropdown-menu">
+          <li>
+            <button class="dropdown-item" title="MD5 Hash - 8d777f385d3dfec8815d20f7496026dc">
+              <span class="issue-name">Island Tales.cbr</span>
+              <span class="issue-format">cbr</span>
+              <span class="issue-file-size">51.4 MB</span>
+            </button>
+          </li>
+          <li>
+            <!-- No MD5 in the title attribute on some items: the extension falls
+                 back to a uid built from format and issue name. -->
+            <button class="dropdown-item">
+              <span class="issue-name">Island Tales.pdf</span>
+              <span class="issue-format">pdf</span>
+              <span class="issue-file-size">17.0 MB</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </article>
+
+  <script>
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    document.querySelectorAll('article').forEach((article) => {
+      const group = article.querySelector('.btn-group');
+      const toggle = group.querySelector('.dropdown-toggle');
+      const menu = group.querySelector('.dropdown-menu');
+
+      toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') === 'true';
+        toggle.setAttribute('aria-expanded', String(!open));
+        menu.classList.toggle('show', !open);
+      });
+
+      article.querySelectorAll('button.dropdown-item').forEach((button, index) => {
+        button.addEventListener('click', async () => {
+          const format = button.querySelector('.issue-format').textContent.trim();
+          // Fanatical names the file itself; the extension renames it.
+          const filename = `${article.id.replace('order-item-', '')}-${index}.${format}`;
+
+          const link = document.createElement('a');
+          link.href = `/files/${filename}?token=fanatical`;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          await sleep(50);
+        });
+      });
+    });
+  </script>
+</body>
+</html>

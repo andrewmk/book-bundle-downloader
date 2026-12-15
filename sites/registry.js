@@ -31,7 +31,8 @@
 //                     • { url }    — the adapter obtained the file's address
 //                                    (Humble: click, then capture the signed URL
 //                                    the page hands to window.open); the engine
-//                                    downloads it.
+//                                    downloads it. Absolute — resolve anything
+//                                    shorter against the page before returning.
 //                     • { ok:true} — the adapter clicked, and the *page* starts
 //                                    the browser download itself (Fanatical);
 //                                    the engine adopts and renames it.
