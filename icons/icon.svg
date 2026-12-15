@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Book Bundle Downloader</title>
+  <circle cx="64" cy="64" r="64" fill="#6366f1"/>
+  <g fill="#ffffff">
+    <polygon points="54,8 74,8 74,22 86,22 64,44 42,22 54,22"/>
+    <polygon points="20,46 61,54 61,102 20,94"/>
+    <polygon points="108,46 67,54 67,102 108,94"/>
+  </g>
+  <polygon points="60,54 68,54 68,102 60,102" fill="#6366f1"/>
+</svg>

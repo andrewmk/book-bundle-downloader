@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <title>Book Bundle Downloader — 16px variant</title>
+  <!-- Heavier arrow, wider spine gap: at 16 device pixels the master's 8-unit
+       spine gap and thin arrow shaft both collapse into mush. -->
+  <circle cx="64" cy="64" r="64" fill="#6366f1"/>
+  <g fill="#ffffff">
+    <polygon points="50,6 78,6 78,22 92,22 64,50 36,22 50,22"/>
+    <polygon points="16,52 58,60 58,110 16,102"/>
+    <polygon points="112,52 70,60 70,110 112,102"/>
+  </g>
+  <rect x="58" y="60" width="12" height="50" fill="#6366f1"/>
+</svg>
