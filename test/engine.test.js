@@ -627,11 +627,11 @@ test('a mid-run limit change applies immediately, down then up', async () => {
   assert.strictEqual(lastMessage(port).done, 8);
 });
 
-test('a stored limit outside 1-8 is clamped', async () => {
+test('a stored limit outside 1-6 is clamped', async () => {
   let started = await startFresh({ page: humblePage(pageItems(10)), local: { maxParallel: 99 } });
   startQueue(started.port);
-  await flush(40); // 8 slots, and each page interaction is serialised
-  assert.strictEqual(inFlightRecords().length, 8, '99 clamps to 8');
+  await flush(40); // 6 slots, and each page interaction is serialised
+  assert.strictEqual(inFlightRecords().length, 6, '99 clamps to 6');
 
   started = await startFresh({ page: humblePage(pageItems(3)), local: { maxParallel: '0' } });
   startQueue(started.port);

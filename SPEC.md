@@ -36,7 +36,8 @@ manager can sort by.
 - Scans the page for every file it can start, showing title, format and size; files
   are chosen one by one or by format.
 - Downloads the selection concurrently, with one setting for how many at a time
-  (1–8, default 4) that takes effect immediately, including mid-run.
+  (1–6, default 4; six is the most the browser will run against one store at once)
+  that takes effect immediately, including mid-run.
 - Names every file `Title (FORMAT).ext` by one rule shared by both stores, so a
   store that already puts an extension in its title text does not produce a doubled
   one.
@@ -60,9 +61,10 @@ manager can sort by.
 - **The panel keeps its shape whatever it finds.** Its contents fit the panel rather
   than scrolling it: the file lists scroll inside themselves and the action button
   stays at the bottom, so a long shelf never hides Download or Cancel, and the files
-  currently downloading stay displayed above the list. A panel that grew a page
-  scrollbar jumped up and down as rows came and went, and a Cancel that scrolls away
-  is worse than a long list.
+  currently downloading stay displayed above the list in a block that keeps its
+  height all the way through a run. A panel that grew a page scrollbar jumped as rows
+  came and went, a block that grew with them jumped too, and a Cancel that scrolls
+  away is worse than a long list.
 - **Supported page shapes are current page shapes.** Humble's old link-listing
   library pages are not scraped any more; such a page scans as empty. Decided with
   the user, not an accident of the rewrite.

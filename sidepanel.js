@@ -56,6 +56,10 @@ function hide(el) { el.style.display = 'none'; }
 
 document.getElementById('supported-hosts').textContent = BBD.supportedHosts();
 
+// The running screen reserves a row for every file that can download at once, and the
+// number of rows comes from the same constant the settings offer, not from the CSS.
+document.documentElement.style.setProperty('--max-parallel', String(BBD.settings.MAX_PARALLEL_LIMIT));
+
 // --- connection to the queue engine ---
 
 function connectPort() {

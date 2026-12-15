@@ -7,6 +7,13 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
+    /* One in-flight file, and the gap under it: the running screen reserves room for
+       MAX_PARALLEL_LIMIT of them, so its height never depends on how many are running. */
+    :root {
+      --active-file-height: 40px;
+      --active-file-gap: 10px;
+    }
+
     html, body {
       height: 100%;
     }
@@ -202,8 +209,9 @@
     }
 
     .links-scroll {
-      /* The flex item that absorbs the leftover height, so no viewport arithmetic. */
-      flex: 1 1 auto;
+      /* The item that absorbs the leftover height, so no viewport arithmetic. A quarter
+         of the panel is its own and does not shrink, whatever the in-flight band wants. */
+      flex: 1 0 25vh;
       min-height: 0;
       overflow-y: auto;
       border: 1px solid #2a2a45;
@@ -322,16 +330,27 @@
       background: linear-gradient(90deg, #3a6ea5, #5b9bd5);
     }
 
-    /* Capped, so many simultaneous downloads cannot push the list and Cancel out of
-       the panel — see architecture invariant 7. */
-    .progress-head {
-      flex: 0 0 auto;
-      max-height: 50%;
+    /* Fixed: the overall bar and the "Downloading" heading keep their space. */
+    .progress-summary {
+      flex: none;
+    }
+
+    /* Room for every file that can download at once (--max-parallel, which the panel
+       sets from the same constant the settings offer) whether or not that many are
+       running, so the block never grows and shrinks mid-run. A short panel squeezes it
+       — that depends on the panel's height only, never on how many files are running —
+       and it scrolls its own rows. */
+    #active-files {
+      flex: 0 1 auto;
+      height: calc(var(--max-parallel, 6) * (var(--active-file-height) + var(--active-file-gap)));
+      min-height: 0;
       overflow-y: auto;
     }
 
-    .active-file { margin-bottom: 10px; }
-    .active-file:last-child { margin-bottom: 0; }
+    .active-file {
+      height: var(--active-file-height);
+      margin-bottom: var(--active-file-gap);
+    }
 
     .active-file-name {
       font-size: 10px;
@@ -450,7 +469,7 @@
     </div>
 
     <div id="progress-area" style="display: none;">
-      <div class="progress-head">
+      <div class="progress-summary">
         <div class="progress-label">
           <span>Overall progress</span>
           <span id="progress-fraction">0 / 0</span>
@@ -461,8 +480,8 @@
         <div class="progress-label" style="margin-top:12px">
           <span id="active-files-title">Downloading</span>
         </div>
-        <div id="active-files"></div>
       </div>
+      <div id="active-files"></div>
 
       <div class="links-scroll" id="progress-links-scroll" style="margin-top:12px"></div>
       <button class="btn btn-danger" id="cancel-btn">✕ Cancel</button>
@@ -479,8 +498,8 @@
       <div class="settings-title">Settings</div>
       <div class="setting-card">
         <label class="setting-label" for="max-parallel-input">Simultaneous downloads</label>
-        <div class="setting-desc">How many files to download at the same time. Use 1 to download one at a time.</div>
-        <input type="number" id="max-parallel-input" class="setting-input" min="1" max="8" step="1">
+        <div class="setting-desc">How many files to download at the same time. The browser will not run more than six of one store's files at once, and the panel reserves a row for each.</div>
+        <input type="number" id="max-parallel-input" class="setting-input" min="1" max="6" step="1">
       </div>
       <div class="hint">Applies immediately, including to a download that's already running.</div>
     </div>

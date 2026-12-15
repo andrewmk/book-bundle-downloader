@@ -92,9 +92,9 @@ function fixtureFor(host) {
 // injected into it, so the injected cards go through the same handler that hands
 // out signed URLs and every one of them downloads like the originals.
 const LONG_SHELF_TITLES = 18;
-// The most simultaneous downloads the settings allow: the tallest the in-flight
-// block can get, which is what used to push the panel past its own height.
-const MAX_PARALLEL_TEST = 8;
+// The most simultaneous downloads the settings allow — six, which is also how many
+// Chromium runs against one host at a time. The in-flight band reserves this many rows.
+const MAX_PARALLEL_TEST = 6;
 // The long shelf is the original fixture plus the injected titles, so the run
 // covers every file on it: the original six plus two formats per new title.
 const LONG_SHELF_FILES = Object.keys(HUMBLE_FILES).length + LONG_SHELF_TITLES * 2;
@@ -437,8 +437,25 @@ async function panelMetrics(panel) {
       selectList: box('links-scroll'),
       progressList: box('progress-links-scroll'),
       activeRows: document.querySelectorAll('.active-file').length,
+      bandRect: rect('#active-files'),
+      areaScrolls: (() => {
+        const el = document.getElementById('progress-area');
+        return el.scrollHeight > el.clientHeight + 1;
+      })(),
       head: rect('.progress-head'),
       firstActiveRow: rect('.active-file'),
+      // The reserved band, and what one in-flight row costs, so the test can say
+      // "six rows" without repeating the stylesheet's number.
+      band: (() => {
+        const el = document.getElementById('active-files');
+        return Math.round(el.getBoundingClientRect().height);
+      })(),
+      rowOuter: (() => {
+        const el = document.querySelector('.active-file');
+        if (!el) return 0;
+        const style = getComputedStyle(el);
+        return Math.round(el.getBoundingClientRect().height + parseFloat(style.marginBottom));
+      })(),
     };
   });
 }
@@ -726,15 +743,54 @@ test('a long shelf keeps the panel fitted: pinned actions, scrolling lists, no p
       // The rows must be *shown*, not merely in the DOM: a block that squeezed them
       // into a sliver would keep the panel fitted and still hide what is downloading.
       assert.ok(
-        full.firstActiveRow && full.head && full.firstActiveRow.top >= full.head.top - 1
-          && full.firstActiveRow.bottom <= full.head.bottom + 1,
-        `the in-flight rows are not visible: row ${JSON.stringify(full.firstActiveRow)} inside ${JSON.stringify(full.head)}`
+        full.firstActiveRow && full.bandRect && full.firstActiveRow.top >= full.bandRect.top - 1
+          && full.firstActiveRow.bottom <= full.bandRect.bottom + 1,
+        `the in-flight rows are not visible: row ${JSON.stringify(full.firstActiveRow)} inside ${JSON.stringify(full.bandRect)}`
       );
       assert.ok(!full.pageScrolls, `${full.activeRows} in-flight files make the page scroll: ${JSON.stringify(full)}`);
       assert.strictEqual(full.cancelBottom, first.cancelBottom, `Cancel moved as files came in: ${first.cancelBottom} → ${full.cancelBottom}`);
+
+      // The reserved height is a promise about the whole run: it is the same with one
+      // file in flight as with the most the browser runs at once.
+      assert.strictEqual(full.band, first.band, `the in-flight band grew as files came in: ${first.band}px → ${full.band}px`);
+
+      // A panel this short cannot afford six rows *and* a readable list, so the list
+      // keeps its quarter of the panel and the band shows what fits, scrolling its own
+      // rows. Its height still comes from the panel, never from how many files run.
       assert.ok(
-        full.progressList.client >= Math.round(full.viewport * 0.15),
-        `${full.activeRows} in-flight rows squeezed the file list to ${full.progressList.client}px of ${full.viewport}`
+        full.progressList.client >= Math.round(full.viewport * 0.25) - 2,
+        `the file list was squeezed to ${full.progressList.client}px on a ${full.viewport}px panel`
+      );
+      assert.ok(full.band >= full.rowOuter, `the band shrank to ${full.band}px, under a whole row`);
+      assert.ok(full.band < full.rowOuter * 6, `the band took ${full.band}px of a ${full.viewport}px panel, leaving the list nothing`);
+      assert.ok(!full.areaScrolls, `the running screen scrolls itself: ${JSON.stringify(full)}`);
+
+      // A tall enough panel reserves exactly six rows, and the file list stays
+      // comfortable below it.
+      await panel.setViewportSize({ width: 320, height: 780 });
+      const tall = await panelMetrics(panel);
+      assert.strictEqual(tall.band, tall.rowOuter * 6, `six rows need ${tall.rowOuter * 6}px; the band reserved ${tall.band}px`);
+      assert.ok(
+        tall.progressList.client >= Math.round(tall.viewport * 0.15),
+        `the six-row band left the file list ${tall.progressList.client}px of ${tall.viewport}`
+      );
+      assert.ok(!tall.areaScrolls, `the running screen scrolls itself at ${tall.viewport}px: ${JSON.stringify(tall)}`);
+      assert.ok(!tall.pageScrolls, `the panel scrolls as a page at ${tall.viewport}px: ${JSON.stringify(tall)}`);
+
+      releaseFileDownloads();
+
+      // And it must not shift while files finish either.
+      const settling = [];
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const sample = await panelMetrics(panel);
+        if (sample.cancelBottom === null) break; // the run has ended; the screen moved on
+        settling.push(sample.band);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      assert.ok(settling.length >= 2, 'the run finished before the band could be sampled while files were finishing');
+      assert.ok(
+        settling.every((height) => height === settling[0]),
+        `the in-flight band changed height as files finished: ${settling.join(' → ')}`
       );
     } finally {
       releaseFileDownloads();

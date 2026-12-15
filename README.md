@@ -67,7 +67,8 @@ stripped first, so a file never ends up as `Book (PDF).pdf.pdf`.
 ## Settings
 
 The gear in the panel holds one setting: how many files may download at once
-(1–8, default 4). It applies straight away, including to a run in progress.
+(1–6, default 4; six is the most Chrome runs against one store at a time). It
+applies straight away, including to a run in progress.
 
 ## How it is put together
 

@@ -83,9 +83,18 @@ the page's own world can see what it hands to `window.open`.
    document scrollbar that comes and goes as rows do — the panel visibly jumps), and
    setting `display: block` on a screen, which overrides the `display: flex` the
    layout needs and un-caps the list inside it; `show()` therefore clears the inline
-   style rather than writing one. The in-flight rows are capped at half the panel for
-   the same reason: uncapped, many simultaneous downloads push the file list and
-   Cancel out of the panel, so the block scrolls itself instead.
+   style rather than writing one. The running screen reserves the height of
+   `MAX_PARALLEL_LIMIT` in-flight rows whether or not that many are running, so its
+   height is a function of the panel's height and never of how many files happen to be
+   downloading — a block sized by its content is the jump the reservation exists to
+   kill. A panel too short for the reservation squeezes the band, which scrolls its own
+   rows, while the file list holds its own quarter of the panel and does not give the
+   squeeze back.
+8. **Six concurrent downloads is the ceiling.** `MAX_PARALLEL_LIMIT` is six because
+   Chromium will not run more than six downloads against one host at a time — verified
+   in the browser suite, where the queue plateaus at six with the setting raised higher.
+   The setting's maximum, the clamp, and the height the panel reserves for in-flight
+   rows all come from that one constant, so they cannot drift apart.
 
 ## Verification
 
@@ -98,9 +107,10 @@ Two tiers, because neither can see what the other does:
 - The **browser suite** loads the real extension into a real Chrome and drives local
   fixture pages that imitate both stores, so the manifest wiring, the adapters'
   selectors, the MAIN-world hook, the panel's rendering, the panel's fitted layout at
-  a short panel height, and Chrome's own filename decision are all exercised. Fixtures are served over plain http on the real host
-  names, and the suite builds its own copy of the extension with `http://` added to
-  the match patterns, so the shipped manifest stays https-only.
+  a short panel height, and Chrome's own filename decision are all exercised. Fixtures
+  are served over plain http on the real host names, and the suite builds its own copy
+  of the extension with `http://` added to the match patterns, so the shipped manifest
+  stays https-only.
 
 **Known limit of the browser tier, verified rather than assumed:** in this headless
 Chrome a download that the *page* starts is never finalised — the same fixture click
