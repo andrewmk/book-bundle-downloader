@@ -1,0 +1,24 @@
+// Content script: the page-side endpoint of the queue engine, injected on every
+// supported store. All it does is work out which store this page belongs to and
+// route the engine's two requests to that store's adapter — the scanning and the
+// "start this file" click. Everything about how a file is actually obtained
+// lives in sites/<store>.js.
+(function () {
+  const site = BBD.detect(location.href);
+  if (!site) return; // injected somewhere we don't serve (e.g. a re-injection race)
+
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.action === 'getDownloadItems') {
+      sendResponse({ siteId: site.id, siteName: site.name, items: BBD.dedupe(site.scan(document)) });
+      return;
+    }
+
+    if (message.action === 'beginDownload') {
+      site
+        .begin(message.uid)
+        .then(sendResponse)
+        .catch((error) => sendResponse({ ok: false, error: String(error?.message || error) }));
+      return true; // response arrives asynchronously
+    }
+  });
+})();

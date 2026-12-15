@@ -33,7 +33,9 @@
 // Invariants the engine relies on:
 //   • `uid` must be re-derivable from the DOM at any time (it is sent back to
 //     begin() after a re-scan, and after a service-worker restart), so it is
-//     built from page content, never from a counter.
+//     built from page content, never from a counter. scan() tags the control it
+//     found with `data-bbd-uid`, which is how begin() gets hold of it again —
+//     see BBD.controlFor.
 //   • scan() must be safe to call at any moment, including mid re-render.
 //
 // Adding a store: one adapter file, one defineSite call, its hosts in the
@@ -104,10 +106,27 @@
     return sites.map((site) => site.hosts[0]).join(' · ');
   }
 
+  // ─── helpers for adapters (content-script side only) ───────────────────────
+  // The attribute scan() puts on each download control it hands back, so that a
+  // later begin(uid) can find the same control without rebuilding the scan.
+  const UID_ATTRIBUTE = 'bbd-uid';
+
+  function markControl(element, uid) {
+    element.setAttribute(UID_ATTRIBUTE, uid);
+    return element;
+  }
+
+  function controlFor(root, uid) {
+    // The uid is page text, so it has to be escaped to be a selector.
+    return root.querySelector(`[${UID_ATTRIBUTE}="${CSS.escape(uid)}"]`);
+  }
+
   BBD.defineSite = defineSite;
   BBD.sites = list;
   BBD.siteForId = siteForId;
   BBD.detect = detect;
   BBD.isSameStore = isSameStore;
   BBD.supportedHosts = supportedHosts;
+  BBD.markControl = markControl;
+  BBD.controlFor = controlFor;
 })();
