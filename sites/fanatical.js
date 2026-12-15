@@ -84,6 +84,7 @@
     scanHint: "Open the bundle's order page on Fanatical, then click scan.",
     advice:
       'Fanatical starts each download itself, so keep this tab open while a queue runs, and click Allow if Chrome asks about multiple downloads.',
+    mode: 'download',
     scan,
     begin,
   });

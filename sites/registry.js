@@ -15,6 +15,14 @@
 //   scanHint        one line shown under the Scan button on this store's pages.
 //   advice          optional extra line for things the user must do on this
 //                   store (keep the tab open, allow multiple downloads…).
+//   mode            'url'      — begin() hands the file's address back, and the
+//                                extension downloads it.
+//                   'download' — the store's own page starts a browser download;
+//                                the engine adopts it and renames it. Declared up
+//                                front because it decides whether the engine
+//                                watches for new downloads at all: a store that
+//                                does not need adoption must never claim one.
+//                                A store that mixes both declares 'download'.
 //   scan(doc)       → [{ uid, title, format, size }] for every file offered on
 //                   the page. No elements in the result — it is posted to the
 //                   service worker, so it must stay structured-cloneable.
@@ -45,8 +53,9 @@
 (function () {
   const BBD = (globalThis.BBD = globalThis.BBD || {});
 
-  const REQUIRED_FIELDS = ['id', 'name', 'hosts', 'scanHint', 'scan', 'begin'];
+  const REQUIRED_FIELDS = ['id', 'name', 'hosts', 'scanHint', 'mode', 'scan', 'begin'];
   const REQUIRED_FUNCTIONS = ['scan', 'begin'];
+  const MODES = ['url', 'download'];
 
   const sites = [];
 
@@ -59,6 +68,9 @@
       if (typeof definition[field] !== 'function') {
         throw new Error(`site ${definition.id}: ${field} must be a function`);
       }
+    }
+    if (!MODES.includes(definition.mode)) {
+      throw new Error(`site ${definition.id}: mode must be one of ${MODES.join(' / ')}`);
     }
     if (sites.some((site) => site.id === definition.id)) {
       throw new Error(`site ${definition.id} is defined twice`);

@@ -116,6 +116,7 @@
     hosts: ['humblebundle.com'],
     scanHint: 'Open the bundle in your Humble library, then click scan.',
     advice: null,
+    mode: 'url',
     scan,
     begin,
   });

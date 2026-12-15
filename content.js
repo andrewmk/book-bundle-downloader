@@ -9,7 +9,9 @@
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'getDownloadItems') {
-      sendResponse({ siteId: site.id, siteName: site.name, items: BBD.dedupe(site.scan(document)) });
+      // Which store the run belongs to is decided from the tab's URL in the side
+      // panel, not from here: this script is only ever running on that page.
+      sendResponse({ items: BBD.dedupe(site.scan(document)) });
       return;
     }
 
