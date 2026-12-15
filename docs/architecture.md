@@ -74,6 +74,18 @@ the page's own world can see what it hands to `window.open`.
 6. **Run state is rebuilt after the worker dies.** Queue, in-flight and progress live
    in session storage and are restored on startup; a browser-started file whose
    download was never seen is re-queued rather than silently lost.
+7. **The panel is a fixed-height column: the lists scroll, the page never does.**
+   `body` → `.body` → `#main-view` → the current screen form one flex column, so a
+   scrolling list absorbs whatever height is left and the action buttons — Download
+   All / Rescan, and Cancel while a run is going — stay pinned at the bottom. Two
+   edits break this silently: giving a list a `max-height: calc(100vh - …)` again
+   (any fixed allowance is wrong for whatever sits above it, so the panel grows a
+   document scrollbar that comes and goes as rows do — the panel visibly jumps), and
+   setting `display: block` on a screen, which overrides the `display: flex` the
+   layout needs and un-caps the list inside it; `show()` therefore clears the inline
+   style rather than writing one. The in-flight rows are capped at half the panel for
+   the same reason: uncapped, many simultaneous downloads push the file list and
+   Cancel out of the panel, so the block scrolls itself instead.
 
 ## Verification
 
@@ -85,8 +97,8 @@ Two tiers, because neither can see what the other does:
   of range.
 - The **browser suite** loads the real extension into a real Chrome and drives local
   fixture pages that imitate both stores, so the manifest wiring, the adapters'
-  selectors, the MAIN-world hook, the panel's rendering and Chrome's own filename
-  decision are all exercised. Fixtures are served over plain http on the real host
+  selectors, the MAIN-world hook, the panel's rendering, the panel's fitted layout at
+  a short panel height, and Chrome's own filename decision are all exercised. Fixtures are served over plain http on the real host
   names, and the suite builds its own copy of the extension with `http://` added to
   the match patterns, so the shipped manifest stays https-only.
 

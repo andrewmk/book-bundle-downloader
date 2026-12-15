@@ -11,12 +11,17 @@
       height: 100%;
     }
 
+    /* A fixed-height column, never a scrolling page — the rule and why it is easy to
+       break are architecture invariant 7. */
     body {
       min-width: 280px;
       font-family: 'Segoe UI', system-ui, sans-serif;
       background: #1a1a2e;
       color: #e8e8f0;
       padding: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
     }
 
     .header {
@@ -25,6 +30,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex: none;
     }
 
     .header-icon {
@@ -75,6 +81,40 @@
 
     .body {
       padding: 16px 18px;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #main-view {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Screens that hold a list fill the panel so the list can take the slack. */
+    #link-list, #progress-area {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #scan-area, #not-on-supported-site, #done-area {
+      flex: none;
+    }
+
+    #settings-view {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .btn {
+      flex: none;
     }
 
     #scan-area {
@@ -139,7 +179,6 @@
     .btn-secondary:hover { background: #33335a; }
 
     #link-list {
-      display: block;
       margin-top: 14px;
     }
 
@@ -163,8 +202,9 @@
     }
 
     .links-scroll {
-      max-height: calc(100vh - 300px);
-      min-height: 60px;
+      /* The flex item that absorbs the leftover height, so no viewport arithmetic. */
+      flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
       border: 1px solid #2a2a45;
       border-radius: 7px;
@@ -210,6 +250,7 @@
       margin-bottom: 8px;
       flex-wrap: wrap;
       align-items: center;
+      flex: none;
     }
 
     .link-action {
@@ -251,7 +292,6 @@
     .link-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     #progress-area {
-      display: block;
       margin-top: 14px;
     }
 
@@ -282,7 +322,14 @@
       background: linear-gradient(90deg, #3a6ea5, #5b9bd5);
     }
 
-    /* In-flight download rows in the progress view */
+    /* Capped, so many simultaneous downloads cannot push the list and Cancel out of
+       the panel — see architecture invariant 7. */
+    .progress-head {
+      flex: 0 0 auto;
+      max-height: 50%;
+      overflow-y: auto;
+    }
+
     .active-file { margin-bottom: 10px; }
     .active-file:last-child { margin-bottom: 0; }
 
@@ -403,17 +450,19 @@
     </div>
 
     <div id="progress-area" style="display: none;">
-      <div class="progress-label">
-        <span>Overall progress</span>
-        <span id="progress-fraction">0 / 0</span>
+      <div class="progress-head">
+        <div class="progress-label">
+          <span>Overall progress</span>
+          <span id="progress-fraction">0 / 0</span>
+        </div>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-bar"></div>
+        </div>
+        <div class="progress-label" style="margin-top:12px">
+          <span id="active-files-title">Downloading</span>
+        </div>
+        <div id="active-files"></div>
       </div>
-      <div class="progress-bar-track">
-        <div class="progress-bar-fill" id="progress-bar"></div>
-      </div>
-      <div class="progress-label" style="margin-top:12px">
-        <span id="active-files-title">Downloading</span>
-      </div>
-      <div id="active-files"></div>
 
       <div class="links-scroll" id="progress-links-scroll" style="margin-top:12px"></div>
       <button class="btn btn-danger" id="cancel-btn">✕ Cancel</button>

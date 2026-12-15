@@ -58,6 +58,26 @@ const FANATICAL_FILES = {
 const served = new Map(); // path -> the bytes it handed out
 let port = 0;
 
+// A gate across file downloads, armed by holdFileDownloads() and opened by
+// releaseFileDownloads(). Requests already in flight wait for it; later ones don't.
+let heldFiles = null;
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function holdFileDownloads() {
+  heldFiles = deferred();
+}
+
+function releaseFileDownloads() {
+  const gate = heldFiles;
+  heldFiles = null;
+  if (gate) gate.resolve();
+}
+
 // ---------------------------------------------------------------------------
 // the fixture store: same content for both host names, routed by Host header
 // ---------------------------------------------------------------------------
@@ -66,6 +86,45 @@ function fixtureFor(host) {
   if (host.startsWith('www.humblebundle.com')) return 'humble-library.html';
   if (host.startsWith('www.fanatical.com')) return 'fanatical-order.html';
   return 'other-site.html';
+}
+
+// A long shelf, for the panel-layout test: the humble fixture with extra titles
+// injected into it, so the injected cards go through the same handler that hands
+// out signed URLs and every one of them downloads like the originals.
+const LONG_SHELF_TITLES = 18;
+// The most simultaneous downloads the settings allow: the tallest the in-flight
+// block can get, which is what used to push the panel past its own height.
+const MAX_PARALLEL_TEST = 8;
+// The long shelf is the original fixture plus the injected titles, so the run
+// covers every file on it: the original six plus two formats per new title.
+const LONG_SHELF_FILES = Object.keys(HUMBLE_FILES).length + LONG_SHELF_TITLES * 2;
+
+function longShelfExpectedFiles() {
+  const expected = { ...HUMBLE_FILES };
+  for (let i = 1; i <= LONG_SHELF_TITLES; i++) {
+    const n = String(i).padStart(2, '0');
+    expected[`Long Series Book ${n} (EPUB).epub`] = `/files/long-book-${n}.epub`;
+    expected[`Long Series Book ${n} (PDF).pdf`] = `/files/long-book-${n}.pdf`;
+  }
+  return expected;
+}
+
+function longShelfFixture() {
+  const html = fs.readFileSync(path.join(FIXTURES, 'humble-library.html'), 'utf8');
+  const cards = Array.from({ length: LONG_SHELF_TITLES }, (_, i) => {
+    const n = String(i + 1).padStart(2, '0');
+    return `  <div class="bg-card" data-slug="long-book-${n}">
+    <div class="text-base truncate">Long Series Book ${n}</div>
+    <button><span class="truncate">epub</span><span>(3.1 MB)</span></button>
+    <button><span class="truncate">pdf</span><span>(12.6 MB)</span></button>
+  </div>`;
+  }).join('\n\n');
+  const injected = html.replace(
+    '  <!-- The combined-download card',
+    `${cards}\n\n  <!-- The combined-download card`
+  );
+  if (injected === html) throw new Error('the long shelf could not be built from the humble fixture');
+  return injected;
 }
 
 // The body names the path it was served for, so a saved file can be traced back
@@ -77,7 +136,7 @@ function bytesFor(urlPath) {
 }
 
 function startServer() {
-  const server = http.createServer((request, response) => {
+  const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     const host = String(request.headers.host || '').split(':')[0];
 
@@ -87,9 +146,21 @@ function startServer() {
       response.writeHead(200, {
         'Content-Type': 'application/octet-stream',
         'Content-Length': bytes.length,
-        'Content-Disposition': `attachment; filename="${path.basename(url.pathname)}"`,
+        'Content-Disposition': `attachment; filename="${path.basename(url.pathname)}` + `"`,
       });
-      response.end(bytes);
+      // Start the body so the download is genuinely in flight, then hold the rest
+      // back while `holdFileDownloads()` is armed: that keeps the running screen
+      // running long enough to measure, instead of racing a run of 2 KB files.
+      response.write(bytes.subarray(0, 512));
+      const gate = heldFiles;
+      if (gate) await gate.promise;
+      response.end(bytes.subarray(512));
+      return;
+    }
+
+    if (url.pathname === '/long-shelf') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end(longShelfFixture());
       return;
     }
 
@@ -106,7 +177,7 @@ function startServer() {
   });
 }
 
-const storeUrl = (host) => `http://${host}:${port}/`;
+const storeUrl = (host, page = '/') => `http://${host}:${port}${page}`;
 
 // ---------------------------------------------------------------------------
 // the extension, copied for testing so its match patterns can accept http://
@@ -339,6 +410,76 @@ async function uncheck(panel, indexes) {
   }, indexes);
 }
 
+// The panel's own geometry: whether the page itself scrolls, where the action
+// buttons sit, and whether a list has something to scroll inside its own region.
+async function panelMetrics(panel) {
+  return inPanel(panel, () => {
+    const doc = document.documentElement;
+    const edge = (id) => {
+      const el = document.getElementById(id);
+      return el.offsetParent === null ? null : Math.round(el.getBoundingClientRect().bottom);
+    };
+    const box = (id) => {
+      const el = document.getElementById(id);
+      return { client: el.clientHeight, scroll: el.scrollHeight };
+    };
+    const rect = (selector) => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return { top: Math.round(b.top), bottom: Math.round(b.bottom) };
+    };
+    return {
+      viewport: window.innerHeight,
+      pageScrolls: doc.scrollHeight > doc.clientHeight + 1,
+      startBottom: edge('start-btn'),
+      cancelBottom: edge('cancel-btn'),
+      selectList: box('links-scroll'),
+      progressList: box('progress-links-scroll'),
+      activeRows: document.querySelectorAll('.active-file').length,
+      head: rect('.progress-head'),
+      firstActiveRow: rect('.active-file'),
+    };
+  });
+}
+
+// Waits for the running view to show in-flight rows.
+async function waitRunning(panel) {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const metrics = await panelMetrics(panel);
+    if (metrics.activeRows > 0) return metrics;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error('the run never showed an in-flight file');
+}
+
+// Waits for the in-flight block to stop growing, and returns it at full height. How
+// many files download at once is the smaller of the user's setting and Chrome's own
+// per-host download limit, so the test waits for the plateau rather than a number.
+async function waitActiveRowsPlateau(panel) {
+  let previous = -1;
+  let stable = 0;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const metrics = await panelMetrics(panel);
+    stable = metrics.activeRows === previous && metrics.activeRows > 0 ? stable + 1 : 0;
+    if (stable >= 3) return metrics;
+    previous = metrics.activeRows;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`the in-flight block never settled (last saw ${previous} rows)`);
+}
+
+// Sets the panel's "Simultaneous downloads" through its own settings screen.
+async function setMaxParallel(panel, value) {
+  await inPanel(panel, () => document.getElementById('settings-btn').click());
+  await inPanel(panel, (which) => {
+    const input = document.getElementById('max-parallel-input');
+    input.value = String(which);
+    input.dispatchEvent(new Event('change'));
+  }, value);
+  await inPanel(panel, () => document.getElementById('back-btn').click());
+}
+
 // Waits for the panel's completion screen *for this run*: the fraction has to
 // count something, so a screen left over from an earlier run is not it.
 async function waitUntilDone(panel, expected, timeoutMs = 120000) {
@@ -387,9 +528,12 @@ function assertDownloaded(dir, expected) {
 // ---------------------------------------------------------------------------
 
 const tests = [];
+// `BBD_TEST=<substring> node test/browser.test.js` runs only the matching tests —
+// for iterating on one of them without waiting for the whole suite.
+const ONLY = process.env.BBD_TEST || '';
 let downloadDir;
 function test(name, fn) {
-  tests.push({ name, fn });
+  if (!ONLY || name.includes(ONLY)) tests.push({ name, fn });
 }
 
 let context;
@@ -540,6 +684,68 @@ test('a rescan or a start over brings back a list with everything selected', asy
   });
 });
 
+test('a long shelf keeps the panel fitted: pinned actions, scrolling lists, no page scrollbar', async () => {
+  resetDownloads();
+
+  await withStorePanel(async ({ store, panel }) => {
+    // The short, narrow end of a real side panel, where the overflow shows up.
+    await panel.setViewportSize({ width: 320, height: 420 });
+    await store.goto(storeUrl('www.humblebundle.com', '/long-shelf'));
+    await store.bringToFront();
+
+    await setMaxParallel(panel, MAX_PARALLEL_TEST);
+
+    // Hold the file bodies back so the run stays in flight while the running screen
+    // is measured, instead of racing a run of 42 tiny files.
+    holdFileDownloads();
+    try {
+      await scan(panel);
+
+      const pick = await panelMetrics(panel);
+      assert.ok(!pick.pageScrolls, `the picking screen scrolls as a page: ${JSON.stringify(pick)}`);
+      assert.ok(
+        pick.startBottom !== null && pick.startBottom <= pick.viewport,
+        `Download button below the fold: bottom ${pick.startBottom} of ${pick.viewport}`
+      );
+      assert.ok(pick.selectList.scroll > pick.selectList.client, 'the file list has nothing to scroll in its own region');
+
+      await inPanel(panel, () => document.getElementById('start-btn').click());
+      const first = await waitRunning(panel);
+
+      assert.ok(!first.pageScrolls, `the running screen scrolls as a page: ${JSON.stringify(first)}`);
+      assert.ok(
+        first.cancelBottom !== null && first.cancelBottom <= first.viewport,
+        `Cancel below the fold during a run: bottom ${first.cancelBottom} of ${first.viewport}`
+      );
+      assert.ok(first.progressList.scroll > first.progressList.client, 'the in-progress list has nothing to scroll in its own region');
+
+      // The complaint was the panel "bumping up and down": the in-flight rows come and
+      // go, and that must not move the footer or push anything out of the panel.
+      const full = await waitActiveRowsPlateau(panel);
+      assert.ok(full.activeRows >= 2, `only ${full.activeRows} in-flight rows appeared with parallelism set to ${MAX_PARALLEL_TEST}`);
+      // The rows must be *shown*, not merely in the DOM: a block that squeezed them
+      // into a sliver would keep the panel fitted and still hide what is downloading.
+      assert.ok(
+        full.firstActiveRow && full.head && full.firstActiveRow.top >= full.head.top - 1
+          && full.firstActiveRow.bottom <= full.head.bottom + 1,
+        `the in-flight rows are not visible: row ${JSON.stringify(full.firstActiveRow)} inside ${JSON.stringify(full.head)}`
+      );
+      assert.ok(!full.pageScrolls, `${full.activeRows} in-flight files make the page scroll: ${JSON.stringify(full)}`);
+      assert.strictEqual(full.cancelBottom, first.cancelBottom, `Cancel moved as files came in: ${first.cancelBottom} → ${full.cancelBottom}`);
+      assert.ok(
+        full.progressList.client >= Math.round(full.viewport * 0.15),
+        `${full.activeRows} in-flight rows squeezed the file list to ${full.progressList.client}px of ${full.viewport}`
+      );
+    } finally {
+      releaseFileDownloads();
+    }
+
+    await waitUntilDone(panel, LONG_SHELF_FILES);
+    assert.ok(!(await panelMetrics(panel)).pageScrolls, 'the completion screen scrolls as a page');
+    assertDownloaded(downloadDir, longShelfExpectedFiles());
+  });
+});
+
 test('a page on an unsupported site is refused before anything is scanned', async () => {
   await withStorePanel(async ({ store, panel }) => {
     await store.goto(`http://127.0.0.1:${port}/`);
@@ -563,6 +769,7 @@ test('a page on an unsupported site is refused before anything is scanned', asyn
 (async () => {
   const chrome = findChrome();
   console.log(`extension under test: ${EXTENSION_SRC}`);
+  if (ONLY) console.log(`running only the tests whose name contains "${ONLY}"`);
   const server = await startServer();
   const built = buildTestExtension();
 
@@ -572,6 +779,10 @@ test('a page on an unsupported site is refused before anything is scanned', asyn
   const profileDir = path.join(BUILD, 'profile');
   fs.rmSync(profileDir, { recursive: true, force: true });
   writeProfilePreferences(profileDir, downloadDir);
+
+  if (ONLY && tests.length === 0) {
+    throw new Error(`BBD_TEST="${ONLY}" matched no test`);
+  }
 
   context = await chromium.launchPersistentContext(profileDir, {
     executablePath: chrome,
