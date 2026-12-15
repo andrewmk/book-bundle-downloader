@@ -92,6 +92,12 @@ asserted on Chrome's download records (each file being written under the name th
 extension chose) rather than on finished files. Only the URL mode is asserted end to
 end on disk.
 
+The suite loads the extension from a copy of the tree, and which tree it copies is
+settable (`BBD_EXT_SRC`), so the whole browser tier can be run against an unpacked
+`npm run pack` artifact. That is what proves a package is complete: a file missing
+from the package is a broken content-script or panel load, and it fails there rather
+than on someone's machine.
+
 Both tiers use imitations of the store pages: they prove the plumbing and the shape
 of the selectors, not that a logged-in store page still matches them. Checking
 against real accounts stays with a human, and is the thing a store redesign needs.

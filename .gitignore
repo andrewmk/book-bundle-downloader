@@ -1,5 +1,8 @@
 node_modules/
 
+# Packaging output: `npm run pack` writes the loadable zip here.
+dist/
+
 # The browser suite's scratch: the extension copy it patches, the Chrome profile,
 # and the directory Chrome downloads into.
 test/.build/

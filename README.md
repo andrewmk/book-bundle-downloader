@@ -91,6 +91,21 @@ Two things worth knowing before changing the download path:
   naming happens there. `docs/architecture.md` (invariant 2) carries the reason and the
   Chromium bugs behind it.
 
+## Packaging
+
+`npm run pack` writes `dist/book-bundle-downloader-<version>.zip` — the fourteen
+files the extension actually loads, and nothing else (no tests, no icon source
+SVGs, no `node_modules`). `dist/` is gitignored.
+
+It packages the **committed** tree, via `git archive HEAD`, so a build always
+corresponds to a commit: uncommitted edits are not in the zip. Chrome loads an
+unpacked folder rather than a zip, so unzip it first to load it yourself.
+
+Avoid Chrome's *Pack extension* dialog unless you want a `.crx`: it writes a `.pem`
+beside the zip — a private signing key that pins the extension ID — and there is
+deliberately no signing key in this repo. A Web Store upload is signed by the
+store, and sharing source needs no signing at all.
+
 ## Tests
 
 ```bash

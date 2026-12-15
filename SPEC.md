@@ -61,7 +61,10 @@ manager can sort by.
 
 - Renaming, moving or migrating files already downloaded by the two predecessor
   extensions.
-- Packaging, publishing or a Chrome Web Store listing.
+- Publishing: a Chrome Web Store listing, and the signing and review around it.
+  (`npm run pack` produces a plain zip of the committed tree so the extension can
+  be archived or shared; that is not publishing, and the repo holds no signing key
+  — see the README's Packaging section.)
 - Any store beyond these two, until someone writes an adapter for it.
 - Fetching anything the page does not itself offer: no DRM removal, no store API
   access, no scraping outside the page.

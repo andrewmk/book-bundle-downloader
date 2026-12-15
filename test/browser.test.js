@@ -21,6 +21,10 @@ const { chromium } = require('playwright-core');
 const { findChrome } = require('./chrome');
 
 const ROOT = path.join(__dirname, '..');
+// The tree the test extension is copied from. Defaults to the repo, but pointing
+// it at an unpacked `npm run pack` artifact runs the whole suite against a
+// packaged build — which is how the package is proved to be complete and loadable.
+const EXTENSION_SRC = process.env.BBD_EXT_SRC || ROOT;
 const BUILD = path.join(__dirname, '.build');
 const EXTENSION_BUILD = path.join(BUILD, 'extension');
 const FIXTURES = path.join(__dirname, 'fixtures');
@@ -108,9 +112,9 @@ function buildTestExtension() {
   fs.rmSync(BUILD, { recursive: true, force: true });
   fs.mkdirSync(EXTENSION_BUILD, { recursive: true });
 
-  for (const entry of fs.readdirSync(ROOT)) {
+  for (const entry of fs.readdirSync(EXTENSION_SRC)) {
     if (['.git', '.thinkrail', '.pi', 'node_modules', 'test', 'screenshots', 'package.json', 'package-lock.json', 'README.md'].includes(entry)) continue;
-    fs.cpSync(path.join(ROOT, entry), path.join(EXTENSION_BUILD, entry), { recursive: true });
+    fs.cpSync(path.join(EXTENSION_SRC, entry), path.join(EXTENSION_BUILD, entry), { recursive: true });
   }
 
   const manifest = JSON.parse(fs.readFileSync(path.join(EXTENSION_BUILD, 'manifest.json'), 'utf8'));
@@ -136,7 +140,8 @@ function buildTestExtension() {
       ''
     ].join('\n')
   );
-  // Keep the test build's identity stable so a stale profile never claims it.
+  // A distinct name keeps this build's identity apart from an installed copy of the
+  // extension, so a stale profile can never claim to be the thing under test.
   manifest.name = 'Book Bundle Downloader (test build)';
   fs.writeFileSync(path.join(EXTENSION_BUILD, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
@@ -482,6 +487,7 @@ test('a page on an unsupported site is refused before anything is scanned', asyn
 
 (async () => {
   const chrome = findChrome();
+  console.log(`extension under test: ${EXTENSION_SRC}`);
   const server = await startServer();
   const built = buildTestExtension();
 

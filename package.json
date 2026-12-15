@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node test/run.js",
     "test:engine": "node test/engine.test.js",
-    "test:browser": "node test/browser.test.js"
+    "test:browser": "node test/browser.test.js",
+    "pack": "mkdir -p dist && git archive --format=zip -o dist/book-bundle-downloader-$(node -p \"require('./manifest.json').version\").zip HEAD -- manifest.json background.js content.js page-hook.js sidepanel.html sidepanel.js lib/item.js lib/settings.js sites/registry.js sites/humble.js sites/fanatical.js icons/icon16.png icons/icon48.png icons/icon128.png"
   },
   "devDependencies": {
     "playwright-core": "^1.61.0"
