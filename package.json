@@ -1,7 +1,7 @@
 {
   "name": "book-bundle-downloader",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Chrome extension that downloads comics and books from Humble Bundle and Fanatical",
   "scripts": {
     "test": "node test/run.js",
