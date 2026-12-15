@@ -76,11 +76,9 @@ let pollTimer = null;
 let pendingClick = null;
 let pageLock = Promise.resolve();
 
-// downloadId-or-url -> the filename we want, for every download we started.
-// Required, not a nicety: while an onDeterminingFilename listener is registered,
-// Chrome ignores the `filename` passed to downloads.download() and hands the
-// decision to the listener instead (crbug.com/1106297, crbug.com/40706258), so a
-// download that reaches the listener unlisted loses the name we asked for.
+// downloadId-or-url -> the filename we want, for every download we started. Every
+// file is named by the onDeterminingFilename listener below rather than by the
+// `filename` passed to downloads.download() — docs/architecture.md, invariant 2.
 const desiredNames = new Map();
 
 // --- persistence ---
@@ -481,9 +479,9 @@ chrome.downloads.onCreated.addListener((download) => {
   settleClick(click, download.id, null);
 });
 
-// Chrome hands every download's filename to this listener while it is
-// registered, so the extension's own downloads must be named here — see the
-// note on `desiredNames`.
+// Chrome hands every download's filename to this listener while it is registered,
+// so the extension's own downloads must be named here — see the note on
+// `desiredNames` and docs/architecture.md, invariant 2.
 chrome.downloads.onDeterminingFilename.addListener((download, suggest) => {
   const name =
     desiredNames.get(String(download.id)) ||
