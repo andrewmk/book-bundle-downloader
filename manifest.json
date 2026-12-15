@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Book Bundle Downloader",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Downloads comics and books from Humble Bundle and Fanatical, detecting which store you are on, with a configurable number of files downloading at once (1-8, default 4).",
   "permissions": [
     "downloads",
