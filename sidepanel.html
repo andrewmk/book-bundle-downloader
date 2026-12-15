@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book Bundle Downloader</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      min-width: 280px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #1a1a2e;
+      color: #e8e8f0;
+      padding: 0;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+      padding: 16px 18px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-icon {
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .header h1 {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #fff;
+      line-height: 1.2;
+    }
+
+    .header p {
+      font-size: 10px;
+      color: rgba(255,255,255,0.78);
+      margin-top: 1px;
+    }
+
+    .site-badge {
+      display: inline-block;
+      background: rgba(255,255,255,0.16);
+      border-radius: 20px;
+      padding: 1px 7px;
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #fff;
+    }
+
+    .header-gear {
+      margin-left: auto;
+      background: rgba(255,255,255,0.14);
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 15px;
+      line-height: 1;
+      padding: 6px 9px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .header-gear:hover { background: rgba(255,255,255,0.28); }
+
+    .body {
+      padding: 16px 18px;
+    }
+
+    #scan-area {
+      text-align: center;
+    }
+
+    #not-on-supported-site {
+      display: block;
+      text-align: center;
+      padding: 8px 0 4px;
+    }
+
+    .warning-icon { font-size: 28px; margin-bottom: 6px; }
+
+    .hint {
+      font-size: 11px;
+      color: #8888aa;
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+
+    .hint-advice { margin-top: 10px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      width: 100%;
+      justify-content: center;
+    }
+
+    .btn-primary {
+      background: #6366f1;
+      color: #fff;
+    }
+    .btn-primary:hover { background: #4f46e5; }
+    .btn-primary:disabled {
+      background: #3a3a55;
+      color: #666688;
+      cursor: not-allowed;
+    }
+
+    .btn-danger {
+      background: #5a1a1a;
+      color: #ff8888;
+      margin-top: 8px;
+    }
+    .btn-danger:hover { background: #7a2020; }
+
+    .btn-secondary {
+      background: #2a2a45;
+      color: #aaaacc;
+      margin-top: 8px;
+    }
+    .btn-secondary:hover { background: #33335a; }
+
+    #link-list {
+      display: block;
+      margin-top: 14px;
+    }
+
+    .list-header {
+      font-size: 11px;
+      font-weight: 700;
+      color: #aaaacc;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .link-count {
+      background: #6366f1;
+      color: #fff;
+      border-radius: 20px;
+      padding: 1px 8px;
+      font-size: 10px;
+    }
+
+    .links-scroll {
+      max-height: calc(100vh - 300px);
+      min-height: 60px;
+      overflow-y: auto;
+      border: 1px solid #2a2a45;
+      border-radius: 7px;
+    }
+
+    .links-scroll::-webkit-scrollbar { width: 4px; }
+    .links-scroll::-webkit-scrollbar-track { background: #1a1a2e; }
+    .links-scroll::-webkit-scrollbar-thumb { background: #3a3a60; border-radius: 4px; }
+
+    .link-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid #22223a;
+      font-size: 11px;
+      color: #c0c0e0;
+    }
+    .link-item:last-child { border-bottom: none; }
+
+    .link-item.unselected { opacity: 0.45; }
+
+    .link-check {
+      flex-shrink: 0;
+      width: 13px;
+      height: 13px;
+      accent-color: #6366f1;
+      cursor: pointer;
+    }
+
+    .link-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #3a3a60;
+      flex-shrink: 0;
+    }
+    .link-dot.done { background: #4caf50; }
+    .link-dot.active { background: #6366f1; animation: pulse 0.8s infinite; }
+
+    .select-actions {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .link-action {
+      background: none;
+      border: none;
+      color: #8b8ef7;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .link-action:hover { color: #a5a8ff; }
+
+    .select-sep { color: #3a3a55; font-size: 10px; }
+
+    .type-chip {
+      background: #22223a;
+      border: 1px solid #33334f;
+      color: #a8a8d0;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      padding: 3px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .type-chip:hover {
+      border-color: #6366f1;
+      color: #a5a8ff;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .link-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    #progress-area {
+      display: block;
+      margin-top: 14px;
+    }
+
+    .progress-label {
+      font-size: 11px;
+      color: #8888aa;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .progress-bar-track {
+      background: #2a2a45;
+      border-radius: 6px;
+      height: 8px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #4f46e5, #6366f1);
+      border-radius: 6px;
+      transition: width 0.3s ease;
+      width: 0%;
+    }
+
+    .file-progress-bar-fill {
+      background: linear-gradient(90deg, #3a6ea5, #5b9bd5);
+    }
+
+    /* In-flight download rows in the progress view */
+    .active-file { margin-bottom: 10px; }
+    .active-file:last-child { margin-bottom: 0; }
+
+    .active-file-name {
+      font-size: 10px;
+      color: #c0c0e0;
+      margin-bottom: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .active-file-meta {
+      font-size: 10px;
+      color: #888aaa;
+      margin-top: 4px;
+    }
+
+    /* Settings screen */
+    .settings-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #e8e8f0;
+      margin: 14px 0 12px;
+    }
+
+    .setting-card {
+      background: #22223a;
+      border: 1px solid #33334f;
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .setting-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #e8e8f0;
+    }
+
+    .setting-desc {
+      font-size: 11px;
+      color: #8888aa;
+      margin: 6px 0 10px;
+      line-height: 1.5;
+    }
+
+    .setting-input {
+      width: 84px;
+      background: #1a1a2e;
+      border: 1px solid #3a3a60;
+      border-radius: 6px;
+      color: #e8e8f0;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 7px 10px;
+      text-align: center;
+    }
+    .setting-input:focus {
+      outline: none;
+      border-color: #6366f1;
+    }
+
+    .status-done {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #0d2b0d;
+      border: 1px solid #1e4d1e;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #88dd88;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-icon">📚</div>
+    <div>
+      <h1>Book Bundle Downloader</h1>
+      <p id="store-label">Comic &amp; book bundle downloader</p>
+    </div>
+    <button class="header-gear" id="settings-btn" title="Settings" aria-label="Settings">⚙</button>
+  </div>
+
+  <div class="body">
+    <div id="main-view">
+    <div id="not-on-supported-site" style="display: none;">
+      <div class="warning-icon">⚠️</div>
+      <div style="font-size:12px; color:#ccccee;">Open a page on a supported store first.</div>
+      <div class="hint" id="supported-hosts"></div>
+    </div>
+
+    <div id="scan-area">
+      <button class="btn btn-primary" id="scan-btn">🔍 Scan for Files</button>
+      <div class="hint" id="scan-hint"></div>
+      <div class="hint hint-advice" id="advice" style="display: none;"></div>
+    </div>
+
+    <div id="link-list" style="display: none;">
+      <div class="list-header">
+        <span>Files found</span>
+        <span class="link-count" id="link-count">0</span>
+      </div>
+      <div class="select-actions">
+        <button class="link-action" id="select-all-btn">Select all</button>
+        <span class="select-sep">|</span>
+        <button class="link-action" id="select-none-btn">Select none</button>
+        <span class="select-sep">|</span>
+        <button class="link-action" id="sort-toggle-btn">Sort: Page order</button>
+      </div>
+      <div class="select-actions" id="select-type-actions"></div>
+      <div class="links-scroll" id="links-scroll"></div>
+      <button class="btn btn-primary" id="start-btn" style="margin-top:12px">⬇ Download Selected</button>
+      <button class="btn btn-secondary" id="rescan-btn">↺ Rescan</button>
+    </div>
+
+    <div id="progress-area" style="display: none;">
+      <div class="progress-label">
+        <span>Overall progress</span>
+        <span id="progress-fraction">0 / 0</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" id="progress-bar"></div>
+      </div>
+      <div class="progress-label" style="margin-top:12px">
+        <span id="active-files-title">Downloading</span>
+      </div>
+      <div id="active-files"></div>
+
+      <div class="links-scroll" id="progress-links-scroll" style="margin-top:12px"></div>
+      <button class="btn btn-danger" id="cancel-btn">✕ Cancel</button>
+    </div>
+
+    <div id="done-area" style="display:none">
+      <div class="status-done">✅ All downloads complete!</div>
+      <button class="btn btn-secondary" id="restart-btn" style="margin-top:10px">↺ Start over</button>
+    </div>
+    </div><!-- /main-view -->
+
+    <div id="settings-view" style="display:none">
+      <button class="btn btn-secondary" id="back-btn" style="margin-top:0">← Back</button>
+      <div class="settings-title">Settings</div>
+      <div class="setting-card">
+        <label class="setting-label" for="max-parallel-input">Simultaneous downloads</label>
+        <div class="setting-desc">How many files to download at the same time. Use 1 to download one at a time.</div>
+        <input type="number" id="max-parallel-input" class="setting-input" min="1" max="8" step="1">
+      </div>
+      <div class="hint">Applies immediately, including to a download that's already running.</div>
+    </div>
+  </div>
+
+  <!-- The same store definitions the content scripts and the service worker
+       load, so the panel detects the store and names files exactly the way
+       they do. -->
+  <script src="lib/item.js"></script>
+  <script src="lib/settings.js"></script>
+  <script src="sites/registry.js"></script>
+  <script src="sites/humble.js"></script>
+  <script src="sites/fanatical.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

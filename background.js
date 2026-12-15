@@ -21,35 +21,26 @@
 // know which new download its button caused. Downloads themselves stay parallel;
 // only the *starting* is serial, via `withPageLock`.
 
-importScripts('lib/item.js', 'sites/registry.js', 'sites/humble.js', 'sites/fanatical.js');
+importScripts('lib/item.js', 'lib/settings.js', 'sites/registry.js', 'sites/humble.js', 'sites/fanatical.js');
 
 chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch((error) => console.error(error));
 
-const SETTINGS_KEY = 'maxParallel';
-const DEFAULT_MAX_PARALLEL = 4;
-const MAX_PARALLEL_LIMIT = 8;
+const { MAX_PARALLEL_KEY, DEFAULT_MAX_PARALLEL, MAX_PARALLEL_LIMIT, clampMaxParallel } = BBD.settings;
+
 const POLL_INTERVAL_MS = 500;
 // How long to wait for the page to turn a click into a download.
 const CLICK_TIMEOUT_MS = 30000;
 
 const STATE_KEY = 'downloadQueueState';
 
-// --- settings ---
-
-function clampMaxParallel(value) {
-  const n = parseInt(value, 10);
-  if (!Number.isFinite(n)) return DEFAULT_MAX_PARALLEL;
-  return Math.min(MAX_PARALLEL_LIMIT, Math.max(1, n));
-}
-
 let maxParallel = DEFAULT_MAX_PARALLEL;
 
 async function loadSettings() {
   try {
-    const stored = await chrome.storage.local.get(SETTINGS_KEY);
-    maxParallel = clampMaxParallel(stored[SETTINGS_KEY]);
+    const stored = await chrome.storage.local.get(MAX_PARALLEL_KEY);
+    maxParallel = clampMaxParallel(stored[MAX_PARALLEL_KEY]);
   } catch (error) {
     console.error('Failed to load settings:', error);
   }
@@ -59,8 +50,8 @@ async function loadSettings() {
 // applies without a reload — including to a run already in progress, where
 // raising the limit starts more queued downloads immediately.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes[SETTINGS_KEY]) return;
-  const next = clampMaxParallel(changes[SETTINGS_KEY].newValue);
+  if (area !== 'local' || !changes[MAX_PARALLEL_KEY]) return;
+  const next = clampMaxParallel(changes[MAX_PARALLEL_KEY].newValue);
   if (next === maxParallel) return;
   maxParallel = next;
   console.log(`Simultaneous downloads set to ${next}`);
