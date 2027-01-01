@@ -4,7 +4,7 @@
 //
 // Two things make this more than a loop over chrome.downloads.download():
 //
-// 1. Neither store hands us a URL. Humble's page invents a signed URL at click
+// 1. No store hands us a URL. Humble and DigiPhile invent a signed URL at click
 //    time (captured by the MAIN-world hook) and Fanatical's page downloads the
 //    file itself, so every file is started by making the page act, and what the
 //    page gives back is either a URL to fetch or a download to adopt and rename.
@@ -15,13 +15,22 @@
 //    state here is wiped. So the queue and progress are persisted to session
 //    storage and rebuilt on startup, and connected panels reconnect their ports.
 //
-// INVARIANT: at most one page interaction is in flight at a time. Both stores
-// need it, for the same reason — a click's result has to be attributable to that
-// click: Humble to know which window.open call was its signed URL, Fanatical to
-// know which new download its button caused. Downloads themselves stay parallel;
-// only the *starting* is serial, via `withPageLock`.
+// INVARIANT: at most one page interaction is in flight at a time. Every store
+// needs it, for the same reason — a click's result has to be attributable to that
+// click: Humble and DigiPhile to know which handover (a `window.open`, a link the
+// page presses) was the signed URL of the file being started, Fanatical to know
+// which new download its button
+// caused. Downloads themselves stay parallel; only the *starting* is serial, via
+// `withPageLock`.
 
-importScripts('lib/item.js', 'lib/settings.js', 'sites/registry.js', 'sites/humble.js', 'sites/fanatical.js');
+importScripts(
+  'lib/item.js',
+  'lib/settings.js',
+  'sites/registry.js',
+  'sites/humble.js',
+  'sites/fanatical.js',
+  'sites/digiphile.js'
+);
 
 chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })

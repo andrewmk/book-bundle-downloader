@@ -4,11 +4,11 @@
 // card per book: a cover, the title, a line naming each format with its size
 // ("EPUB (671.39 KB)"), and a single "Download" control per book. That control
 // is a menu trigger rather than a link — the per-format entries are not in the
-// DOM until it is opened — and choosing one makes the page invent a signed URL
-// and hand it to window.open, which is why this store needs the MAIN-world hook
-// in page-hook.js and takes Humble's 'url' mode: the extension takes the URL out
-// of the hook and downloads the file itself, so the tab the store would have
-// opened never appears and the file gets our name instead of the store's.
+// DOM until it is opened — and choosing one makes the page invent a signed URL,
+// put it in a link with a `download` name of its own, and press that link. That is
+// why this store needs the MAIN-world hook in page-hook.js and takes Humble's
+// 'url' mode: the hook stops the store's own download and hands the address to us,
+// so no tab and no store-named file appears, and the file gets our name instead.
 //
 // The formats are read off the row, not off the menu: the row is the only place
 // they are visible without clicking anything, so a scan costs no downloads and
@@ -45,10 +45,6 @@
   // Its real extension comes from the file itself, in lib/item.js.
   const ONLY_FILE = 'file';
 
-  // Never click one of these: the store's own combined download is a single
-  // archive, and a queued item is one file with one name.
-  const BULK_TEXT = /\ball\b|\beverything\b|\bbulk\b|\bzip\b/i;
-
   // One entry per file the page offers, each with the control that starts it.
   function scanRows(root) {
     if (refundedTabSelected(root)) return [];
@@ -58,6 +54,10 @@
       if (!/^download$/i.test(label(trigger))) return;
       const row = trigger.closest(ROW);
       if (!row || !row.querySelector('h3')) return;
+      // Only the rows the page is actually showing. Its two tabs both keep their
+      // books in the DOM and hide one set, and a card behind a tab the user is
+      // not on is not a file they asked to download.
+      if (!row.getClientRects().length) return;
       rows.push({ trigger, row });
     });
 
@@ -73,13 +73,13 @@
         : [{ format: '', size: '' }];
 
       formats.forEach(({ format, size }) => {
-        // Built from what the page says plus the row's position in it, so the
-        // same file keeps the same uid across a re-render. The control is the
-        // row's menu trigger, shared by every format of that book: begin()
-        // opens the menu and picks the format out of it.
+        // Built from what the page says plus the row's position in it, so the same
+        // file keeps the same uid across a re-render. One trigger stands for every
+        // format of the book, so the marking alone cannot be the way back to it —
+        // the store seam in docs/architecture.md carries why.
         const uid = `${title}::${format || ONLY_FILE}::${index}`;
         BBD.markControl(trigger, uid);
-        items.push({ uid, title, format, size });
+        items.push({ uid, title, format, size, trigger });
       });
     });
 
@@ -152,14 +152,16 @@
     return channels.length < 4 || parseFloat(channels[3]) > 0;
   }
 
-  // Click one book's trigger, pick the wanted format out of the menu that opens,
+  // Press one book's trigger, pick the wanted format out of the menu that opens,
   // and hand back the URL the page invents for it.
   //
-  // Only one of these may be in flight at a time, since the captured window.open
+  // Only one of these may be in flight at a time, since the captured handover
   // has to be attributed to the click that caused it. That is the queue engine's
   // job (it holds a page lock across every begin()), not this file's.
   async function begin(uid) {
     const { format } = uidParts(uid);
+    // Either the control still carries our marking, or the page has re-rendered
+    // since the scan and the file is found again by rebuilding the scan.
     const trigger =
       BBD.controlFor(document, uid) || scanRows(document).find((item) => item.uid === uid)?.trigger;
     if (!trigger) return { ok: false, error: 'button-not-found' };
@@ -178,15 +180,15 @@
 
     try {
       const menu = await openMenu(trigger);
-      if (!menu) return { ok: false, error: 'menu-not-opened' };
+      if (!menu) return { ok: false, error: menuNotOpened(trigger) };
 
       const entry = menuEntryFor(menu, format);
       if (!entry) return { ok: false, error: format ? 'format-not-offered' : 'format-ambiguous' };
 
-      entry.click();
+      pressControl(entry);
       return await waitForUrl(token);
     } finally {
-      // Disarm so a window.open the user causes by hand is never swallowed, and
+      // Disarm so a link or window.open the user causes by hand is never swallowed, and
       // leave the page with no menu hanging over the next row.
       if (root.dataset.bbdCapture === token) delete root.dataset.bbdCapture;
       delete root.dataset.bbdCapturedUrl;
@@ -208,20 +210,31 @@
     return { ok: false, error: 'url-not-captured' };
   }
 
-  // The menu is a portal that only exists once the trigger is clicked. Identity
-  // decides which menu is ours: one that was already on the page, or one still
-  // animating out from the previous file, is not the one this click opened.
+  // The menu is a portal that only exists once the trigger is clicked. The store
+  // says which trigger a menu belongs to — its content is labelled by the trigger's
+  // own id — so attribution is a stated link rather than a guess, and a menu left
+  // over from the previous file, or one the user opened elsewhere, cannot be taken
+  // for ours. The freshness test is there for a build that stops labelling.
   async function openMenu(trigger) {
     const before = new Set(openMenus());
-    trigger.click();
+    pressControl(trigger);
 
     const deadline = Date.now() + MENU_OPEN_TIMEOUT_MS;
     while (Date.now() < deadline) {
-      const fresh = openMenus().find((menu) => !before.has(menu));
-      if (fresh) return fresh;
+      const ours = ourMenu(trigger, before);
+      if (ours) return ours;
       await sleep(25);
     }
     return null;
+  }
+
+  function ourMenu(trigger, before) {
+    const menus = openMenus();
+    if (trigger.id) {
+      const labelled = menus.find((menu) => menu.getAttribute('aria-labelledby') === trigger.id);
+      if (labelled) return labelled;
+    }
+    return menus.find((menu) => !before.has(menu));
   }
 
   function openMenus() {
@@ -230,26 +243,68 @@
     );
   }
 
-  // The menu's own wording is the only thing tying an entry to a format the scan
-  // listed, and it repeats the row: "EPUB (671.39 KB)". A book listed without a
-  // format can only be started when the menu offers exactly one thing, since
-  // nothing says which of several entries its file is.
+  // A press, not a click: the store's controls answer the pointer, and a bare
+  // `.click()` is ignored by the trigger that opens the menu — so both controls are
+  // pressed with the gestures a real pointer produces, in the order it produces them.
+  // The rule and its reason are in docs/architecture.md.
+  function pressControl(control) {
+    const pointer = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: 0,
+      buttons: 1,
+      pointerId: 1,
+      pointerType: 'mouse',
+      isPrimary: true,
+    };
+    control.dispatchEvent(new PointerEvent('pointerdown', pointer));
+    control.dispatchEvent(new MouseEvent('mousedown', pointer));
+    control.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }));
+    control.dispatchEvent(new MouseEvent('mouseup', { ...pointer, buttons: 0 }));
+    control.dispatchEvent(new MouseEvent('click', { ...pointer, buttons: 0, detail: 1 }));
+  }
+
+  // Say what the page was doing when the menu failed to arrive — whether the control
+  // itself thinks it is open, and how many menus the page has at all. Those two
+  // separate a press the store ignored from a menu parked somewhere this adapter is
+  // not looking, and nothing outside the page can tell them apart.
+  function menuNotOpened(trigger) {
+    const opened =
+      trigger.getAttribute('data-state') === 'open' || trigger.getAttribute('aria-expanded') === 'true';
+    const menus = document.querySelectorAll('[role="menu"]').length;
+    return `menu-not-opened (the control ${opened ? 'says it is open' : 'never opened'}, ${menus} menu${menus === 1 ? '' : 's'} on the page)`;
+  }
+
+  // An entry is exactly the format the card named, and matching stays that strict:
+  // one label that is not this file's format fails the file with format-not-offered
+  // rather than risking an archive or someone else's edition. A book listed with no
+  // format can only be started when the menu offers one thing, since nothing then
+  // says which entry its file is.
   function menuEntryFor(menu, format) {
-    const entries = [...menu.querySelectorAll('[role="menuitem"]')]
-      .map((entry) => ({ entry, text: label(entry) }))
-      .filter(({ text }) => text && !BULK_TEXT.test(text));
+    const entries = [...menu.querySelectorAll('[role="menuitem"]')].map((entry) => ({
+      entry,
+      label: entryLabel(entry),
+    }));
 
     if (!format) return entries.length === 1 ? entries[0].entry : null;
 
     const wanted = format.toUpperCase();
-    return entries.find(({ text }) => text.toUpperCase().startsWith(wanted))?.entry || null;
+    return entries.find(({ label }) => label === wanted)?.entry || null;
+  }
+
+  // The format is the entry's first span and its size the next, so the entry's whole
+  // text runs them together as "EPUB1.63 MB" — matching that against a format would
+  // work by luck, and the size is not part of the name we are looking for.
+  function entryLabel(entry) {
+    return label(entry.querySelector('span') || entry).toUpperCase();
   }
 
   // Choosing an entry closes the menu, so the trigger is only pressed again for
   // the cases where that did not happen — pressing it while the menu is closed
   // would open it, which is why its own state is checked first.
   async function closeMenu(trigger) {
-    if (trigger.getAttribute('data-state') === 'open') trigger.click();
+    if (trigger.getAttribute('data-state') === 'open') pressControl(trigger);
     await sleep(MENU_SETTLE_MS);
   }
 
@@ -262,7 +317,7 @@
   }
 
   // The engine and chrome.downloads both need an absolute URL; a page that ever
-  // hands window.open a relative one is resolved against the page here rather
+  // hands over a relative one is resolved against the page here rather
   // than deep in the queue.
   function absoluteUrl(captured) {
     try {

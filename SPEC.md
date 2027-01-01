@@ -8,15 +8,15 @@ tags: [extension, site-adapters]
 
 ## Goal
 
-Someone who owns a book or comic bundle on Humble Bundle or Fanatical can collect
-the whole shelf in one action, with files named the way they want them, instead of
-clicking once per title per format.
+Someone who owns a book or comic bundle on Humble Bundle, Fanatical or DigiPhile can
+collect the whole shelf in one action, with files named the way they want them,
+instead of clicking once per title per format.
 
 ## Problem
 
-Both stores make you drive your own library one file at a time: open the bundle,
-press a format button per title, answer a download prompt per file, wait for each
-one. Hundreds of clicks for a shelf that should be one job.
+Every one of these stores makes you drive your own library one file at a time: open
+the bundle, press a format button per title, answer a download prompt per file, wait
+for each one. Hundreds of clicks for a shelf that should be one job.
 
 The two predecessor extensions each solved this for one store, and had drifted
 apart doing nearly the same thing — two queue engines, two panels, two copies of
@@ -24,9 +24,9 @@ every naming rule. The product is one extension that behaves per store.
 
 ## Audience
 
-Buyers of book and comic bundles on these two stores who keep the files locally
-(a personal library, a comic reader, Calibre). They are logged into the store in
-the same browser, and they care about not losing files and about names a library
+Buyers of book and comic bundles on these stores who keep the files locally (a
+personal library, a comic reader, Calibre). They are logged into the store in the
+same browser, and they care about not losing files and about names a library
 manager can sort by.
 
 ## Capabilities
@@ -34,11 +34,19 @@ manager can sort by.
 - Detects which store the active tab is on by hostname. On any other page the panel
   says so and lists what is supported rather than offering a scan.
 - Scans the page for every file it can start, showing title, format and size; files
-  are chosen one by one or by format.
+  are chosen one by one or by format. A file the store offers in one version only is
+  listed as well, with no format to choose — its name takes its extension from the
+  file.
+- Only ever lists what the page is showing the user: a row behind another tab of the
+  store's own page, or a row the page offers nothing to download, is not in the list.
+- Stops at the page the user opened. A store that paginates is scanned a page at a
+  time, and the extension never fetches a page the user did not open — so a shelf
+  wider than one page is scanned a page at a time, and every scan starts with
+  everything selected.
 - Downloads the selection concurrently, with one setting for how many at a time
   (1–6, default 4; six is the most the browser will run against one store at once)
   that takes effect immediately, including mid-run.
-- Names every file `Title (FORMAT).ext` by one rule shared by both stores, so a
+- Names every file `Title (FORMAT).ext` by one rule shared by every store, so a
   store that already puts an extension in its title text does not produce a doubled
   one.
 - Reports progress per file and a finished/cancelled end state; a run survives the
@@ -77,6 +85,12 @@ manager can sort by.
   (`npm run pack` produces a plain zip of the committed tree so the extension can
   be archived or shared; that is not publishing, and the repo holds no signing key
   — see the README's Packaging section.)
-- Any store beyond these two, until someone writes an adapter for it.
+- Any store without an adapter. A store's knowledge lives in one adapter file, and a
+  store is not supported until that file exists — the queue, the panel and the naming
+  rules stay store-blind.
+- Anything a store sells that is not a file — Steam keys, and the revealing or
+  copying of them. The panel knows files: one row, one name, one progress bar.
+- A store's own combined or bulk download. One archive carries no per-file choice and
+  no name to give it, which is the whole point of the list.
 - Fetching anything the page does not itself offer: no DRM removal, no store API
   access, no scraping outside the page.

@@ -11,7 +11,13 @@
     if (message.action === 'getDownloadItems') {
       // Which store the run belongs to is decided from the tab's URL in the side
       // panel, not from here: this script is only ever running on that page.
-      sendResponse({ items: BBD.dedupe(site.scan(document)) });
+      sendResponse({
+        items: BBD.dedupe(site.scan(document)),
+        // Whether this page can hand a file's address over at all, which is all the
+        // extension can see of the MAIN-world hook. Only a store whose URLs are
+        // invented in page JS asks about it — elsewhere its absence is normal.
+        pageHook: document.documentElement.dataset.bbdHook === '1',
+      });
       return;
     }
 

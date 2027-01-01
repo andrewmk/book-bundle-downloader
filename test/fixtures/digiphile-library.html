@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>DigiPhile book library — test fixture</title>
+  <style>
+    /* The two things sites/digiphile.js reads off the rendered page rather than
+       out of the markup: a tab's underline, which is the only difference between
+       the selected tab and the other one, and the format menu, which has no
+       geometry — and so is not a menu as far as the extension is concerned —
+       until it is open. */
+    .tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 16px; }
+    .tab.active { border-bottom-color: rgb(37, 99, 235); }
+    [role="menu"] { position: absolute; left: 8px; background: #fff; border: 1px solid #ddd; }
+    [role="menuitem"] { padding: 6px 12px; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <!-- Imitates the shape sites/digiphile.js reads from a DigiPhile book library
+       page (https://www.digiphile.co/customer/library/books): one flex-col card
+       per book, the title as the cover's alt text and again in an h3 that appends
+       "by {author}" inside itself, the offered formats as one span each on the
+       card's text-xs line, and a single "Download" button per card that is a menu
+       trigger — the per-format entries do not exist until it is opened, and choosing
+       one makes the page append a link carrying the signed URL and click it itself.
+       The handler below does the same, Radix's open/close states and exit animation
+       included — the trigger's own gate included, since a Radix trigger opens on
+       `pointerdown` and ignores a click.
+
+       The card classes are the store's own Tailwind utility names, because the
+       adapter climbs from the control it has to click rather than from those
+       names, and this page is where that is proved. The menu imitates the real
+       one in the three ways the adapter reads: it is wrapped in a portal element
+       of its own (so the search is for role="menu", not for a child of the
+       portal), it is labelled by the id of the trigger that opened it, and it
+       splits each entry into a format span and a separate size span. -->
+
+  <h1>My Book Library</h1>
+
+  <!-- The tab pair: books you own, and books that were refunded. -->
+  <div id="tabs">
+    <button class="tab active" id="tab-library" type="button">My Library</button>
+    <button class="tab" id="tab-refunded" type="button">Refunded</button>
+  </div>
+
+  <!-- The card header's own controls: the store's combined download and its
+       multi-select mode. Neither is a book, and neither may be listed. -->
+  <div class="rounded-lg bg-card shadow-md">
+    <h3>Available Books<span> (6 total)</span></h3>
+    <button type="button">Download All</button>
+    <button type="button">Multi-Select</button>
+  </div>
+
+  <!-- A menu trigger outside any book, like the account menu in the page header:
+       same aria contract as a book's control, so the row rule is what excludes it. -->
+  <button type="button" aria-haspopup="menu" aria-expanded="false" data-state="closed"></button>
+
+  <div id="library">
+    <div class="flex flex-col gap-4 rounded-lg border bg-card/30 p-4 sm:flex-row" data-slug="birthgrave">
+      <div class="flex gap-4 flex-1">
+        <div class="flex-shrink-0"><img alt="The Birthgrave" src="cover.jpg"></div>
+        <div class="space-y-2 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-semibold">The Birthgrave<span class="text-sm text-muted-foreground">by Tanith Lee</span></h3>
+            <div class="rounded-full text-xs font-semibold bg-emerald-50">New</div>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-muted-foreground">Assigned on Jan 1, 2027 at 2:08 PM • Never downloaded</p>
+            <div class="flex items-center gap-3 text-xs text-muted-foreground">
+              <span class="flex items-center gap-1">EPUB (671.39 KB)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="bg-primary h-10 px-4 py-2" type="button" aria-haspopup="menu" aria-expanded="false" data-state="closed">Download</button>
+      </div>
+    </div>
+
+    <!-- Two formats, so the queue has to pick the right entry out of one menu,
+         and the store's own combined entry sits in that menu beside them. -->
+    <div class="flex flex-col gap-4 rounded-lg border bg-card/30 p-4 sm:flex-row" data-slug="nights-master">
+      <div class="flex gap-4 flex-1">
+        <div class="flex-shrink-0"><img alt="Night's Master" src="cover.jpg"></div>
+        <div class="space-y-2 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-semibold">Night's Master<span class="text-sm text-muted-foreground">by Tanith Lee</span></h3>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-muted-foreground">Assigned on Jan 1, 2027 at 2:08 PM • Never downloaded</p>
+            <div class="flex items-center gap-3 text-xs text-muted-foreground">
+              <span class="flex items-center gap-1">EPUB (525.94 KB)</span>
+              <span class="flex items-center gap-1">PDF (1.2 MB)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="bg-primary h-10 px-4 py-2" type="button" aria-haspopup="menu" aria-expanded="false" data-state="closed">Download</button>
+      </div>
+    </div>
+
+    <!-- A book offered in one version only, with no format line, so the file's
+         extension can only come from the file itself. Not what the real page does —
+         every book on it carries a format chip — but the shape the adapter has to
+         survive all the same, so it stays here where it is tested. -->
+    <div class="flex flex-col gap-4 rounded-lg border bg-card/30 p-4 sm:flex-row" data-slug="damned">
+      <div class="flex gap-4 flex-1">
+        <div class="flex-shrink-0"><img alt="The Book of the Damned" src="cover.jpg"></div>
+        <div class="space-y-2 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-semibold">The Book of the Damned<span class="text-sm text-muted-foreground">by Tanith Lee</span></h3>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-muted-foreground">Assigned on Jan 1, 2027 at 2:08 PM • Never downloaded</p>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="bg-primary h-10 px-4 py-2" type="button" aria-haspopup="menu" aria-expanded="false" data-state="closed">Download</button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-4 rounded-lg border bg-card/30 p-4 sm:flex-row" data-slug="bright-shadow">
+      <div class="flex gap-4 flex-1">
+        <div class="flex-shrink-0"><img alt="Cast a Bright Shadow" src="cover.jpg"></div>
+        <div class="space-y-2 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-semibold">Cast a Bright Shadow<span class="text-sm text-muted-foreground">by Tanith Lee</span></h3>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-muted-foreground">Assigned on Jan 1, 2027 at 2:08 PM • Never downloaded</p>
+            <div class="flex items-center gap-3 text-xs text-muted-foreground">
+              <span class="flex items-center gap-1">EPUB (1.63 MB)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="bg-primary h-10 px-4 py-2" type="button" aria-haspopup="menu" aria-expanded="false" data-state="closed">Download</button>
+      </div>
+    </div>
+
+    <!-- A card the page lists with no way to download anything. A scan that
+         counted it would put a file in the list that could never start. -->
+    <div class="flex flex-col gap-4 rounded-lg border bg-card/30 p-4 sm:flex-row">
+      <div class="flex gap-4 flex-1">
+        <div class="flex-shrink-0"><img alt="Bonus Sketchbook" src="cover.jpg"></div>
+        <div class="space-y-2 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-semibold">Bonus Sketchbook<span class="text-sm text-muted-foreground">by Tanith Lee</span></h3>
+          </div>
+          <div class="space-y-1">
+            <div class="flex items-center gap-3 text-xs text-muted-foreground">
+              <span class="flex items-center gap-1">PDF (2 MB)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- The other tab's books: real rows, downloadable-looking, and none of them
+       something the extension may start. -->
+  <div id="refunded" hidden>
+    <div class="flex flex-col gap-4 rounded-lg border bg-card/30 p-4 sm:flex-row" data-slug="faces">
+      <div class="flex gap-4 flex-1">
+        <div class="flex-shrink-0"><img alt="Faces Under Water" src="cover.jpg"></div>
+        <div class="space-y-2 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="font-semibold">Faces Under Water<span class="text-sm text-muted-foreground">by Tanith Lee</span></h3>
+          </div>
+          <div class="space-y-1">
+            <div class="flex items-center gap-3 text-xs text-muted-foreground">
+              <span class="flex items-center gap-1">EPUB (1.14 MB)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="bg-primary h-10 px-4 py-2" type="button" aria-haspopup="menu" aria-expanded="false" data-state="closed">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- The list's own footer: the page-size select and the paging buttons. -->
+  <footer>
+    <button type="button" role="combobox" aria-expanded="false">100</button>
+    <button type="button" disabled>Previous page</button>
+    <span>Page 1 of 1</span>
+    <button type="button" disabled>Next page</button>
+  </footer>
+
+  <script>
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const ANIMATION_MS = 100;
+
+    // What each card's menu offers, in the store's own wording, and the file that
+    // choice hands over. One book's URL is handed over relative, because whatever
+    // the page gives the extension has to end up as a real address rather than a
+    // broken one deep in the queue.
+    const MENUS = {
+      birthgrave: [{ label: 'EPUB', size: '671.39 KB', file: 'birthgrave.epub', relative: true }],
+      'nights-master': [
+        // The store's own combined download, sitting in the menu beside the files:
+        // not a format, so it is never what a queued file clicks.
+        { label: 'All formats', size: '', file: 'nights-master.zip' },
+        { label: 'EPUB', size: '525.94 KB', file: 'nights-master.epub' },
+        { label: 'PDF', size: '1.2 MB', file: 'nights-master.pdf' },
+      ],
+      damned: [{ label: 'Download the file', size: '', file: 'damned.epub' }],
+      'bright-shadow': [{ label: 'EPUB', size: '1.63 MB', file: 'bright-shadow.epub' }],
+      faces: [{ label: 'EPUB', size: '1.14 MB', file: 'faces.epub' }],
+    };
+
+    // The store gives every trigger a generated id, and the menu it opens is
+    // labelled by that id — the link the extension follows to know which menu its
+    // click opened. So the ids have to be here before the first click.
+    document.querySelectorAll('#library [data-slug] button, #refunded [data-slug] button').forEach((button) => {
+      button.id = `trigger-${button.closest('[data-slug]').dataset.slug}`;
+    });
+
+    let open = null; // [trigger, menu]
+
+    document.querySelectorAll('button[aria-haspopup="menu"]').forEach((trigger) => {
+      // Radix's dropdown trigger has no click handler at all: it opens on `pointerdown`
+      // — left button, not ctrl — or from the keyboard, so a synthetic `click()` is
+      // ignored by it. Anything that opens this menu has to press it that way, which is
+      // the difference between this page and an ordinary button.
+      trigger.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || event.ctrlKey) return;
+        if (open && open[0] === trigger) return close();
+        if (open) close();
+        open = [trigger, showMenu(trigger)];
+      });
+    });
+
+    function showMenu(trigger) {
+      const entries = MENUS[trigger.closest('[data-slug]')?.dataset.slug] || [];
+      const menu = document.createElement('div');
+      menu.setAttribute('role', 'menu');
+      menu.setAttribute('data-state', 'open');
+      menu.setAttribute('aria-orientation', 'vertical');
+      if (trigger.id) menu.setAttribute('aria-labelledby', trigger.id);
+
+      entries.forEach(({ label, size, file, relative }) => {
+        const item = document.createElement('div');
+        item.setAttribute('role', 'menuitem');
+        const name = document.createElement('span');
+        name.textContent = label;
+        item.append(name);
+        if (size) {
+          // Its own span, as on the real page: the entry's whole text then reads
+          // "EPUB1.63 MB", which is not what a format is to be matched against.
+          const bytes = document.createElement('span');
+          bytes.className = 'text-xs text-muted-foreground';
+          bytes.textContent = size;
+          item.append(bytes);
+        }
+        item.addEventListener('click', async () => {
+          close(); // the store closes the menu on its own once a choice is made
+          await sleep(120); // ...by fetching a signed URL
+
+          // The handover is a link the page makes and presses for itself:
+          // `<a href="{signed url}" download="{the store's own filename}">`, appended
+          // so the click bubbles — which is how it was seen on the real page. No
+          // window.open is involved anywhere on this store.
+          const signed = `/files/${file}?sig=deadbeef&expires=4000000000`;
+          const link = document.createElement('a');
+          if (relative) link.setAttribute('href', signed);
+          else link.href = new URL(signed, location.href).href;
+          link.setAttribute('download', `${titleOf(trigger)}.${file.split('.').pop()}`);
+          document.body.append(link);
+          link.click();
+          link.remove();
+        });
+        menu.append(item);
+      });
+
+      document.body.append(menu);
+      trigger.setAttribute('data-state', 'open');
+      trigger.setAttribute('aria-expanded', 'true');
+      return menu;
+    }
+
+    // The store's own name for a book, which is the title alone: its h3 carries the
+    // author in a span of its own, and the store's download filename stops before it.
+    function titleOf(trigger) {
+      const title = trigger.closest('[data-slug]')?.querySelector('h3')?.firstChild;
+      return (title?.textContent || 'untitled').trim();
+    }
+
+    // Closing is Radix's shape: the state flips to closed and the node is only
+    // removed when the exit animation is over, so a menu can be on the page and
+    // still be on its way out.
+    function close() {
+      const [, menu] = open;
+      menu.setAttribute('data-state', 'closed');
+      open[0].setAttribute('data-state', 'closed');
+      open[0].setAttribute('aria-expanded', 'false');
+      open = null;
+      setTimeout(() => menu.remove(), ANIMATION_MS);
+    }
+
+    // The tab pair swaps the books it shows, exactly as the page does.
+    function selectTab(active, inactive, section) {
+      active.addEventListener('click', () => {
+        active.classList.add('active');
+        inactive.classList.remove('active');
+        document.getElementById(section).hidden = false;
+        document.getElementById(section === 'refunded' ? 'library' : 'refunded').hidden = true;
+      });
+    }
+    selectTab(document.getElementById('tab-refunded'), document.getElementById('tab-library'), 'refunded');
+    selectTab(document.getElementById('tab-library'), document.getElementById('tab-refunded'), 'library');
+  </script>
+</body>
+</html>

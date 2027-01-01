@@ -29,9 +29,11 @@
 //   begin(uid)      → Promise<{ ok: true, url } | { ok: true } | { ok: false,
 //                   error }> and must not resolve until the store has acted:
 //                     • { url }    — the adapter obtained the file's address
-//                                    (Humble: click, then capture the signed URL
-//                                    the page hands to window.open); the engine
-//                                    downloads it. Absolute — resolve anything
+//                                    (Humble: press, then take the signed URL out
+//                                    of the window.open the page calls; DigiPhile:
+//                                    press, then stop the link the page presses and
+//                                    keep its href); the engine downloads it.
+//                                    Absolute — resolve anything
 //                                    shorter against the page before returning.
 //                     • { ok:true} — the adapter clicked, and the *page* starts
 //                                    the browser download itself (Fanatical);
@@ -48,8 +50,12 @@
 //   • scan() must be safe to call at any moment, including mid re-render.
 //
 // Adding a store: one adapter file, one defineSite call, its hosts in the
-// manifest's host_permissions and content_scripts matches — plus a MAIN-world
-// hook only if, like Humble, the file's URL is invented by page JS at click time.
+// manifest's host_permissions and content_scripts matches, and the new file
+// loaded wherever the registry is read — the content-script list, the worker's
+// importScripts and the panel's script tags — because a store nobody registered
+// is a store the page detects and the panel does not. Plus a MAIN-world hook
+// only if, like Humble and DigiPhile, the file's URL is invented by page JS at
+// click time.
 // ─────────────────────────────────────────────────────────────────────────────
 (function () {
   const BBD = (globalThis.BBD = globalThis.BBD || {});

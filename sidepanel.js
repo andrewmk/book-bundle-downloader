@@ -45,11 +45,28 @@ const settingsBtn = document.getElementById('settings-btn');
 const backBtn = document.getElementById('back-btn');
 const maxParallelInput = document.getElementById('max-parallel-input');
 
-// The manifest is the authority on which files make a page talk to us, so the
-// manual re-injection below can never drift from what gets injected normally.
-const CONTENT_SCRIPT_FILES =
-  (chrome.runtime.getManifest().content_scripts.find((entry) => entry.js.includes('content.js')) || {})
-    .js || ['content.js'];
+// The manifest is the authority on which files make a page talk to us, so the manual
+// re-injection below can never drift from what gets injected normally. Every group has
+// to be there, worlds included: re-injecting only the one that answers a scan leaves a
+// page that can be listed but never emptied, because the group running in the page's
+// own world is the one that hands a file's address over.
+const CONTENT_SCRIPT_GROUPS = (chrome.runtime.getManifest().content_scripts || []).map(
+  (group) => ({ files: group.js, world: group.world || 'ISOLATED' })
+);
+const PAGE_WORLD_GROUPS = CONTENT_SCRIPT_GROUPS.filter((group) => group.world === 'MAIN');
+
+function injectGroups(tabId, groups) {
+  return Promise.all(
+    groups.map((group) =>
+      chrome.scripting.executeScript({
+        target: { tabId },
+        files: group.files,
+        world: group.world,
+        injectImmediately: true,
+      })
+    )
+  );
+}
 
 function show(el) { el.style.display = ''; }
 function hide(el) { el.style.display = 'none'; }
@@ -387,13 +404,27 @@ async function scanPage() {
   scanBtn.disabled = true;
   scanBtn.textContent = '⏳ Scanning...';
 
+  // Only a store whose file addresses are invented in page JS needs the page hooked;
+  // a store that starts the download itself needs nothing from the page's world.
+  const needsHook = store.mode === 'url';
+  let results;
+  let unhooked = false;
   try {
-    const results = await requestScan(tab.id);
-    foundItems = BBD.dedupe(results?.items || []);
+    results = await requestScan(tab.id, needsHook);
+    unhooked = needsHook && results?.pageHook === false;
   } finally {
     scanBtn.disabled = false;
     scanBtn.textContent = '🔍 Scan for Files';
   }
+
+  if (unhooked) {
+    // Re-injecting could not put the hook in, so the files listed here could not be
+    // started. Say that instead of offering a queue whose every file would fail.
+    scanBtn.textContent = '⚠️ Reload this page, then scan';
+    return;
+  }
+
+  foundItems = BBD.dedupe(results?.items || []);
 
   scanTabId = tab.id;
   scanStore = store;
@@ -408,15 +439,32 @@ async function scanPage() {
   show(linkList);
 }
 
-async function requestScan(tabId) {
+// Ask the page what it offers. `needsHook` is whether this store's files can only be
+// obtained through the page's own world, which decides how far the repairs below go.
+async function requestScan(tabId, needsHook) {
+  let results;
   try {
-    return await chrome.tabs.sendMessage(tabId, { action: 'getDownloadItems' });
+    results = await askPage(tabId);
   } catch (error) {
-    // The page was open before the extension was installed or reloaded, so
-    // nothing is listening in it yet: inject and ask again.
-    await chrome.scripting.executeScript({ target: { tabId }, files: CONTENT_SCRIPT_FILES });
-    return chrome.tabs.sendMessage(tabId, { action: 'getDownloadItems' });
+    // The page was open before the extension was installed or reloaded, so nothing is
+    // listening in it yet: inject everything the manifest declares and ask again.
+    await injectGroups(tabId, CONTENT_SCRIPT_GROUPS);
+    results = await askPage(tabId);
   }
+
+  // A page that answers but cannot hand a file over is the same state by a different
+  // route — the group that runs in the page's world never got in. Inject that group
+  // and ask once more; the panel only refuses the scan if it is still missing.
+  if (needsHook && results?.pageHook === false) {
+    await injectGroups(tabId, PAGE_WORLD_GROUPS).catch(() => {});
+    results = await askPage(tabId);
+  }
+
+  return results;
+}
+
+function askPage(tabId) {
+  return chrome.tabs.sendMessage(tabId, { action: 'getDownloadItems' });
 }
 
 scanBtn.addEventListener('click', scanPage);

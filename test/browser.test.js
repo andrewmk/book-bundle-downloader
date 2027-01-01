@@ -1,14 +1,16 @@
 // End-to-end test: the unpacked extension, loaded into a real Chrome, driving
-// local pages that imitate both stores.
+// local pages that imitate the three stores.
 //
 // It covers what the chrome-stub suite in engine.test.js cannot: the manifest's
 // content-script wiring, the selectors in sites/*.js against a real DOM, the
-// MAIN-world window.open hook, the panel's own rendering, and Chrome's real
-// filename decision — so the assertions are on the files that land on disk.
+// MAIN-world handover hook (a `window.open` call, or a link the page presses), the
+// panel's own rendering, putting a page that never got hooked right again, and
+// Chrome's real filename decision — so the assertions are
+// on the files that land on disk.
 //
 // The fixtures are imitations, so they prove the plumbing and the selector
 // shapes, not that a logged-in store page still matches them. A real-account pass
-// on both stores stays with a human.
+// on all three stores stays with a human.
 //
 // Prerequisites: Chrome (see test/chrome.js for how it is found).
 // Run with: node test/browser.test.js
@@ -32,7 +34,7 @@ const EXTENSION_BUILD = path.join(BUILD, 'extension');
 // than what gets shipped.
 const PACKAGED_FILES = require(path.join(ROOT, 'packaged-files.json'));
 const FIXTURES = path.join(__dirname, 'fixtures');
-const HOSTS = ['www.humblebundle.com', 'www.fanatical.com'];
+const HOSTS = ['www.humblebundle.com', 'www.fanatical.com', 'www.digiphile.co'];
 
 // What each fixture page offers, and the file each item must produce. The
 // fixture HTML and this table are kept in step by hand; if they drift, a test
@@ -53,6 +55,17 @@ const FANATICAL_FILES = {
   'Witch of the Isles (MOBI).mobi': '/files/witch-1.mobi',
   'Island Tales (CBR).cbr': '/files/bundle-0.cbr',
   'Island Tales (PDF).pdf': '/files/bundle-1.pdf',
+};
+
+// One of these books has no format to choose, so it is named without a format
+// part and takes its extension from the file, and one of them is offered to the
+// page only through a relative URL.
+const DIGIPHILE_FILES = {
+  'The Birthgrave (EPUB).epub': '/files/birthgrave.epub',
+  "Night's Master (EPUB).epub": '/files/nights-master.epub',
+  "Night's Master (PDF).pdf": '/files/nights-master.pdf',
+  'The Book of the Damned.epub': '/files/damned.epub',
+  'Cast a Bright Shadow (EPUB).epub': '/files/bright-shadow.epub',
 };
 
 const served = new Map(); // path -> the bytes it handed out
@@ -79,12 +92,13 @@ function releaseFileDownloads() {
 }
 
 // ---------------------------------------------------------------------------
-// the fixture store: same content for both host names, routed by Host header
+// the fixture store: same content for each host name, routed by Host header
 // ---------------------------------------------------------------------------
 
 function fixtureFor(host) {
   if (host.startsWith('www.humblebundle.com')) return 'humble-library.html';
   if (host.startsWith('www.fanatical.com')) return 'fanatical-order.html';
+  if (host.startsWith('www.digiphile.co')) return 'digiphile-library.html';
   return 'other-site.html';
 }
 
@@ -107,6 +121,20 @@ function longShelfExpectedFiles() {
     expected[`Long Series Book ${n} (PDF).pdf`] = `/files/long-book-${n}.pdf`;
   }
   return expected;
+}
+
+// The same Humble page with the hook's advertisement taken away again after it was
+// made — which is all the extension can ever see of a page it failed to hook: the
+// scan works, and the only sign anything is missing is the absent advertisement.
+// Whether a wrapper is still around is not knowable from here, so the advertisement
+// is the whole contract, and this is the state built from it.
+function unhookedFixture() {
+  return fs
+    .readFileSync(path.join(FIXTURES, 'humble-library.html'), 'utf8')
+    .replace(
+      '</body>',
+      '<script>delete document.documentElement.dataset.bbdHook;</script></body>'
+    );
 }
 
 function longShelfFixture() {
@@ -161,6 +189,12 @@ function startServer() {
     if (url.pathname === '/long-shelf') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       response.end(longShelfFixture());
+      return;
+    }
+
+    if (url.pathname === '/unhooked') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end(unhookedFixture());
       return;
     }
 
@@ -354,6 +388,11 @@ async function realDownloads(target) {
 async function openPanel(context, extension) {
   const store = await context.newPage();
   const panel = await context.newPage();
+  // What the panel printed, so a scan that never arrives can be reported with its
+  // cause rather than as a bare timeout.
+  panel.__logs = [];
+  panel.on('console', (message) => panel.__logs.push(`[${message.type()}] ${message.text()}`));
+  panel.on('pageerror', (error) => panel.__logs.push(`[pageerror] ${error.message}`));
   await realDownloads(store);
   await panel.goto(`chrome-extension://${extension}/sidepanel.html`);
   await store.bringToFront(); // the panel acts on the active tab, not on itself
@@ -376,6 +415,7 @@ async function withStorePanel(fn) {
 }
 
 async function waitList(panel) {
+  let last = null;
   for (let attempt = 0; attempt < 60; attempt++) {
     const state = await inPanel(panel, () => ({
       list: document.getElementById('link-list').style.display !== 'none',
@@ -384,14 +424,28 @@ async function waitList(panel) {
     }));
     if (state.list) return state;
     if (!state.scan && !state.label.includes('Scanning')) return state;
+    last = state;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  throw new Error('the scan never finished');
+  throw new Error(
+    `the scan never finished (last read ${JSON.stringify(last)}; panel: ${(panel.__logs || []).join(' | ') || 'nothing printed'})`
+  );
 }
 
 async function scan(panel) {
   await inPanel(panel, () => document.getElementById('scan-btn').click());
   return waitList(panel);
+}
+
+// Wait for a scan that comes back with nothing in it. That outcome leaves the panel
+// on the scan screen, so `waitList` would be waiting for a list that never shows.
+async function waitScanButton(panel, wanted) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const label = await inPanel(panel, () => document.getElementById('scan-btn').textContent);
+    if (wanted.test(label)) return label;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`the scan never read ${wanted}`);
 }
 
 // What the selection checklist looks like from the user's side.
@@ -540,6 +594,20 @@ function assertDownloaded(dir, expected) {
   }
 }
 
+// Chrome's own rule for the shapes a manifest uses: `*.host` covers the bare host
+// and any subdomain of it. Used only to ask whether a manifest pattern reaches a
+// given page.
+function patternCovers(pattern, url) {
+  const parsed = /^(https?):\/\/([^/]+)(\/.*)?$/.exec(pattern);
+  if (!parsed) return false;
+  const [, scheme, host] = parsed;
+  const page = new URL(url);
+  if (`${scheme}:` !== page.protocol) return false;
+  return host.startsWith('*.')
+    ? page.hostname === host.slice(2) || page.hostname.endsWith(`.${host.slice(2)}`)
+    : page.hostname === host;
+}
+
 // ---------------------------------------------------------------------------
 // the tests
 // ---------------------------------------------------------------------------
@@ -559,7 +627,71 @@ let extension;
 test('the extension loads and its service worker starts', async () => {
   assert.ok(extension, 'no extension id');
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
-  assert.ok(manifest.host_permissions.length >= 2, 'both stores are declared');
+  assert.ok(manifest.host_permissions.length >= 3, 'every store is declared');
+  // Chrome documents 132 characters for the listing description, and a longer one
+  // quietly says nothing to anyone reading the list — a 179-character one shipped
+  // unnoticed until a real run, so the limit is asserted rather than remembered.
+  assert.ok(
+    manifest.description.length <= 132,
+    `manifest description is ${manifest.description.length} characters, over Chrome's 132`
+  );
+});
+
+// Which pages the extension takes on is said twice: each store names its hosts, and
+// the manifest says where its scripts may run. They have to agree, because a page
+// that is detected but cannot be injected into is worse than one that is not
+// detected at all — the panel offers to scan a page that can never hand over a file.
+// The panel's own re-injection reaches only hosts in host_permissions, so both halves
+// of the manifest are held to the registry's claim.
+test('every host the extension detects is one it can inject scripts into', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const groups = (manifest.content_scripts || []).map((group) => ({
+    files: group.js,
+    matches: group.matches,
+    world: group.world || 'ISOLATED',
+  }));
+  const endpoint = groups.filter((group) => group.files.includes('content.js'));
+  const pageWorld = groups.filter((group) => group.world === 'MAIN');
+
+  const page = await context.newPage();
+  let claimed;
+  try {
+    await page.goto(`chrome-extension://${extension}/sidepanel.html`);
+    // Ask the registry which pages it takes on instead of restating its host rule
+    // here: whatever it claims is what has to be reachable.
+    claimed = await page.evaluate(() =>
+      BBD.supportedHosts()
+        .split(' · ')
+        .flatMap((host) => [host, `www.${host}`, `shop.${host}`, `a.b.${host}`])
+        .map((host) => ({ host, mode: BBD.detect(`https://${host}/`)?.mode }))
+        .filter((row) => row.mode)
+    );
+  } finally {
+    await page.close().catch(() => {});
+  }
+
+  assert.ok(claimed.length >= 12, `only these hosts were claimed: ${claimed.map((r) => r.host).join(', ')}`);
+  assert.ok(
+    endpoint.length && pageWorld.length,
+    'the manifest has no endpoint group or no page-world group to check'
+  );
+
+  for (const { host, mode } of claimed) {
+    const url = `https://${host}/library`;
+    // Every detected page needs the endpoint group, and a page whose files are only
+    // obtainable through its own world needs the hook group there too.
+    const required = mode === 'url' ? [...endpoint, ...pageWorld] : [...endpoint];
+    for (const group of required) {
+      assert.ok(
+        group.matches.some((pattern) => patternCovers(pattern, url)),
+        `${host} (${mode}) is detected, but ${group.files.join('+')} cannot run there`
+      );
+    }
+    assert.ok(
+      manifest.host_permissions.some((pattern) => patternCovers(pattern, url)),
+      `${host} is detected, but host_permissions cannot re-inject into it`
+    );
+  }
 });
 
 test('a Humble library page scans, downloads and lands Title (FORMAT).ext files', async () => {
@@ -591,6 +723,32 @@ test('a Humble library page scans, downloads and lands Title (FORMAT).ext files'
 
     assertDownloaded(downloadDir, HUMBLE_FILES);
     assert.strictEqual(served.size, 6, 'six files were fetched, no more');
+  });
+});
+
+// A store page that was open before the extension was installed has never been
+// hooked, and the panel used to turn that into a half-working page: it re-injected
+// the scripts that answer a scan and left out the one that hands a file over, so the
+// run was announced, every file failed with page-hook-missing, and nothing downloaded.
+// The advertisement in the page's DOM is the only thing either side can see, so it is
+// what this page is made to lack.
+test('a page that does not advertise the hook is hooked again at scan and still downloads everything', async () => {
+  resetDownloads();
+
+  await withStorePanel(async ({ store, panel }) => {
+    await store.goto(storeUrl('www.humblebundle.com', '/unhooked'));
+    await store.bringToFront();
+
+    await scan(panel);
+    await inPanel(panel, () => document.getElementById('start-btn').click());
+    await waitUntilDone(panel, 6);
+
+    assertDownloaded(downloadDir, HUMBLE_FILES);
+    assert.strictEqual(
+      await store.evaluate(() => document.documentElement.dataset.bbdHook),
+      '1',
+      'the page advertises the hook again after the scan'
+    );
   });
 });
 
@@ -657,6 +815,88 @@ test('a Fanatical order page opens its dropdowns and renames what they download'
     // Nothing in this environment reaches the done screen, so stop the run as a user
     // would rather than leave four downloads hanging.
     await inPanel(panel, () => document.getElementById('cancel-btn').click());
+  });
+});
+
+test('a DigiPhile library page opens each book menu and downloads the format it listed', async () => {
+  resetDownloads();
+
+  await withStorePanel(async ({ store, panel }) => {
+    await store.goto(storeUrl('www.digiphile.co'));
+    await store.bringToFront();
+
+    await scan(panel);
+
+    const state = await inPanel(panel, () => ({
+      badge: document.getElementById('store-label').textContent.trim(),
+      hint: document.getElementById('scan-hint').textContent.trim(),
+      advice: document.getElementById('advice').textContent.trim(),
+      names: [...document.querySelectorAll('#links-scroll .link-name')].map((el) => el.textContent),
+      // A scan has to cost no clicks. This store's per-format entries only exist
+      // while a menu is open, so a menu open here is one the scan opened.
+      openMenus: document.querySelectorAll('[role="menu"]').length,
+    }));
+
+    assert.match(state.badge, /DigiPhile/);
+    assert.match(state.hint, /Book Library/);
+    assert.match(state.advice, /page of books/i);
+    assert.strictEqual(state.openMenus, 0, 'the scan opened a format menu');
+    assert.strictEqual(state.names.length, 5, `found: ${state.names.join(' | ')}`);
+    assert.ok(state.names.includes('The Birthgrave (EPUB) · 671.39 KB'), state.names.join(' | '));
+    assert.ok(state.names.includes("Night's Master (PDF) · 1.2 MB"), state.names.join(' | '));
+    // A book the store offers in one version is still one real file; nothing says
+    // which format it is, so its label carries none.
+    assert.ok(state.names.includes('The Book of the Damned'), state.names.join(' | '));
+    assert.ok(
+      !state.names.some((name) => /Sketchbook/.test(name)),
+      'a card with nothing to download was listed'
+    );
+    assert.ok(
+      !state.names.some((name) => /all formats/i.test(name)),
+      'the store’s combined download was listed as a file'
+    );
+
+    await inPanel(panel, () => document.getElementById('start-btn').click());
+    await waitUntilDone(panel, 5);
+
+    assertDownloaded(downloadDir, DIGIPHILE_FILES);
+    // Five files and no sixth archive: the combined entry sitting in one book's
+    // menu was never clicked.
+    assert.strictEqual(served.size, 5, `fetched ${[...served.keys()].join(', ')}`);
+
+    const leftOpen = await inPanel(panel, () => document.querySelectorAll('[role="menu"]').length);
+    assert.strictEqual(leftOpen, 0, 'a format menu was left open on the page');
+  });
+});
+
+test('a DigiPhile Refunded tab offers nothing to download, and My Library offers it again', async () => {
+  resetDownloads();
+
+  await withStorePanel(async ({ store, panel }) => {
+    await store.goto(storeUrl('www.digiphile.co'));
+    await store.bringToFront();
+
+    await store.evaluate(() => document.getElementById('tab-refunded').click());
+    await inPanel(panel, () => document.getElementById('scan-btn').click());
+
+    // The books are on the page either way; knowing they were refunded is the
+    // extension's job, and the honest answer is to list nothing rather than to
+    // queue files the store will not hand over.
+    await waitScanButton(panel, /Nothing found/);
+    assert.ok(
+      !(await inPanel(panel, () => document.getElementById('link-list').style.display !== 'none')),
+      'the Refunded books were listed'
+    );
+
+    // The reading is about the tab, not a one-shot: back on My Library the same
+    // page scans normally again.
+    await store.evaluate(() => document.getElementById('tab-library').click());
+    await scan(panel);
+    assert.deepStrictEqual(
+      await selectionState(panel),
+      { total: 5, checked: 5, label: '⬇ Download All' },
+      'My Library scans again after a Refunded scan found nothing'
+    );
   });
 });
 
@@ -818,6 +1058,7 @@ test('a page on an unsupported site is refused before anything is scanned', asyn
     assert.ok(!state.scan, 'the scan step is hidden');
     assert.match(state.hosts, /humblebundle\.com/);
     assert.match(state.hosts, /fanatical\.com/);
+    assert.match(state.hosts, /digiphile\.co/);
     assert.match(state.badge, /No supported store/);
   });
 });
